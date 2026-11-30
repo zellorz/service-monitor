@@ -4,20 +4,20 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 
 class ServiceBase(BaseModel):
-    """Campos comunes a crear y leer."""
+    """Fields shared by create and read."""
 
     name: str = Field(min_length=1, max_length=100)
-    url: HttpUrl  # Pydantic valida que sea una URL http(s) correcta
-    interval_minutes: int = Field(default=5, ge=1, le=1440)  # entre 1 min y 1 día
+    url: HttpUrl  # Pydantic validates it as an http(s) URL
+    interval_minutes: int = Field(default=5, ge=1, le=1440)  # between 1 min and 1 day
     is_active: bool = True
 
 
 class ServiceCreate(ServiceBase):
-    """Lo que el cliente envía para crear un servicio."""
+    """Payload sent by the client to create a service."""
 
 
 class ServiceUpdate(BaseModel):
-    """Lo que el cliente envía para modificar: todo opcional."""
+    """Payload sent by the client to update a service; all fields optional."""
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
     url: HttpUrl | None = None
@@ -26,9 +26,9 @@ class ServiceUpdate(BaseModel):
 
 
 class ServiceRead(ServiceBase):
-    """Lo que la API devuelve."""
+    """Service as returned by the API."""
 
-    model_config = ConfigDict(from_attributes=True)  # permite construirlo desde modelo SQLAlchemy
+    model_config = ConfigDict(from_attributes=True)  # allows building it from a SQLAlchemy model
 
     id: int
     created_at: datetime

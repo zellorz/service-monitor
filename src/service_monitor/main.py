@@ -9,16 +9,16 @@ from service_monitor.core.config import settings
 from service_monitor.monitoring.scheduler import scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
-logging.getLogger("httpx").setLevel(logging.WARNING)  # sus logs INFO incluyen URLs con el token
+logging.getLogger("httpx").setLevel(logging.WARNING)  # its INFO logs include URLs with the token
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.scheduler_enabled:
-        scheduler.start()  # al arrancar la API
-    yield  # aquí la API atiende peticiones
+        scheduler.start()  # on API startup
+    yield  # the API serves requests here
     if scheduler.running:
-        scheduler.shutdown()  # al apagarla
+        scheduler.shutdown()  # on API shutdown
 
 
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)

@@ -9,7 +9,14 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True
 
     telegram_bot_token: str | None = None
-    telegram_chat_id: str | None = None
+    telegram_chat_ids: str | None = None  # one or more comma-separated chat IDs
+
+    @property
+    def telegram_chat_id_list(self) -> list[str]:
+        """Split "123,-100456" into ["123", "-100456"]."""
+        if not self.telegram_chat_ids:
+            return []
+        return [chat_id.strip() for chat_id in self.telegram_chat_ids.split(",") if chat_id.strip()]
 
     postgres_user: str
     postgres_password: str

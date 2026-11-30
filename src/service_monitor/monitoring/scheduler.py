@@ -11,13 +11,13 @@ from service_monitor.monitoring.checker import run_check
 logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 60
-MARGIN = timedelta(seconds=10)  # tolerancia para no saltarse un tic por segundos
+MARGIN = timedelta(seconds=10)  # slack so a tick isn't skipped by a few seconds
 
 
 def check_due_services() -> None:
-    """Comprueba los servicios activos que llevan más de su intervalo sin comprobarse."""
+    """Check active services whose interval has elapsed since their last check."""
     now = datetime.now(UTC)
-    with SessionLocal() as db:  # aquí no hay petición HTTP, así que abrimos la sesión a mano
+    with SessionLocal() as db:  # no HTTP request here, so open the session manually
         services = db.scalars(select(Service).where(Service.is_active)).all()
         for service in services:
             last_check = db.scalar(
@@ -34,8 +34,8 @@ scheduler.add_job(
     check_due_services,
     "interval",
     seconds=TICK_SECONDS,
-    next_run_time=datetime.now(UTC),  # primer tic al arrancar, sin esperar un minuto
-    misfire_grace_time=30,  # tolera hasta 30 s de retraso en lugar de saltarse el tic
-    max_instances=1,  # si un tic tarda, no se solapa con el siguiente
-    coalesce=True,  # si se acumulan tics atrasados, ejecuta solo uno
+    next_run_time=datetime.now(UTC),  # first tick on startup, without waiting a minute
+    misfire_grace_time=30,  # allow up to 30 s of delay instead of skipping the tick
+    max_instances=1,  # a slow tick never overlaps the next one
+    coalesce=True,  # if missed ticks pile up, run only one
 )

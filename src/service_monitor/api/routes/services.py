@@ -12,11 +12,11 @@ from service_monitor.schemas.service import ServiceCreate, ServiceRead, ServiceU
 
 router = APIRouter(prefix="/services", tags=["services"])
 
-DbSession = Annotated[Session, Depends(get_db)]  # alias para no repetirlo en cada endpoint
+DbSession = Annotated[Session, Depends(get_db)]  # alias to avoid repeating it in every endpoint
 
 
 def get_service_or_404(db: Session, service_id: int) -> Service:
-    service = db.get(Service, service_id)  # busca por clave primaria
+    service = db.get(Service, service_id)  # look up by primary key
     if service is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service not found")
     return service
@@ -29,10 +29,10 @@ def list_services(db: DbSession) -> list[ServiceRead]:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_service(payload: ServiceCreate, db: DbSession) -> ServiceRead:
-    service = Service(**payload.model_dump(mode="json"))  # schema → modelo
-    db.add(service)  # "apúntalo para guardar"
-    db.commit()  # guárdalo de verdad en Postgres
-    db.refresh(service)  # relee la fila para obtener id y created_at
+    service = Service(**payload.model_dump(mode="json"))  # schema → model
+    db.add(service)  # stage it for saving
+    db.commit()  # actually persist it to Postgres
+    db.refresh(service)  # reload the row to get id and created_at
     return service
 
 
@@ -44,7 +44,7 @@ def get_service(service_id: int, db: DbSession) -> ServiceRead:
 @router.patch("/{service_id}")
 def update_service(service_id: int, payload: ServiceUpdate, db: DbSession) -> ServiceRead:
     service = get_service_or_404(db, service_id)
-    changes = payload.model_dump(mode="json", exclude_unset=True)  # solo lo que se ha enviado
+    changes = payload.model_dump(mode="json", exclude_unset=True)  # only the fields that were sent
     for field, value in changes.items():
         setattr(service, field, value)
     db.commit()
@@ -60,7 +60,7 @@ def delete_service(service_id: int, db: DbSession) -> None:
 
 @router.post("/{service_id}/check", status_code=status.HTTP_201_CREATED)
 def check_service_now(service_id: int, db: DbSession) -> CheckRead:
-    """Lanza una comprobación inmediata de un servicio."""
+    """Run an immediate check of a service."""
     service = get_service_or_404(db, service_id)
     return run_check(db, service)
 
@@ -71,7 +71,7 @@ def list_checks(
     db: DbSession,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> list[CheckRead]:
-    """Historial de comprobaciones, de la más reciente a la más antigua."""
+    """Return the check history, newest first."""
     get_service_or_404(db, service_id)
     stmt = (
         select(Check)

@@ -17,6 +17,6 @@ class Check(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     is_up: Mapped[bool]
-    status_code: Mapped[int | None]  # None si ni siquiera respondió
+    status_code: Mapped[int | None]  # None if there was no response at all
     response_time_ms: Mapped[int | None]
-    error: Mapped[str | None] = mapped_column(String(500))  # motivo del fallo, si lo hay
+    error: Mapped[str | None] = mapped_column(String(500))  # failure reason, if any

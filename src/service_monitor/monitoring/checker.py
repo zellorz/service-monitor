@@ -11,7 +11,7 @@ TIMEOUT_SECONDS = 10
 
 
 def run_check(db: Session, service: Service) -> Check:
-    """Visita la URL del servicio y guarda el resultado como un Check."""
+    """Request the service URL and store the result as a Check."""
     previous_is_up = db.scalar(
         select(Check.is_up)
         .where(Check.service_id == service.id)
@@ -23,11 +23,11 @@ def run_check(db: Session, service: Service) -> Check:
         response = httpx.get(service.url, timeout=TIMEOUT_SECONDS, follow_redirects=True)
         check = Check(
             service_id=service.id,
-            is_up=response.is_success,  # True si el código es 2xx
+            is_up=response.is_success,  # True if the status code is 2xx
             status_code=response.status_code,
             response_time_ms=int((time.perf_counter() - start) * 1000),
         )
-    except httpx.HTTPError as exc:  # no respondió: DNS, timeout, conexión rechazada...
+    except httpx.HTTPError as exc:  # no response: DNS, timeout, connection refused...
         check = Check(
             service_id=service.id,
             is_up=False,
