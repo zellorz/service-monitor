@@ -9,6 +9,7 @@ from service_monitor.core.config import settings
 from service_monitor.monitoring.scheduler import scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # sus logs INFO incluyen URLs con el token
 
 
 @asynccontextmanager

@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     environment: str = "local"
     scheduler_enabled: bool = True
 
+    telegram_bot_token: str | None = None
+    telegram_chat_id: str | None = None
+
     postgres_user: str
     postgres_password: str
     postgres_db: str
