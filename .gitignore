@@ -13,3 +13,6 @@ wheels/
 
 #Secrets
 .env
+
+# Windows download metadata
+*:Zone.Identifier
