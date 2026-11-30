@@ -25,10 +25,10 @@ flowchart TB
     end
 
     web(["Webs vigiladas"])
-    tg(["Telegram<br/>(pendiente)"])
+    tg(["Telegram<br/>alertas al móvil"])
     browser --> api
     checker -- visita cada X min --> web
-    checker -. avisa si cae .-> tg
+    checker -- avisa si cambia el estado --> tg
 
     subgraph tools["Herramientas de desarrollo"]
         uv["uv · instala librerías"]
@@ -41,7 +41,7 @@ flowchart TB
 - **API** = el mostrador: por ahí se dan de alta webs, se consulta el historial... Es mi código.
 - **PostgreSQL** = el archivador: guarda la lista de webs (`services`) y cada comprobación hecha. Sale de la imagen oficial de Postgres; sus datos viven en el volumen.
 - **Docker compose** = la caja que monta las piezas juntas en cualquier ordenador.
-- **Vigilante** = cada minuto mira qué webs toca comprobar, las visita y apunta el resultado. Falta que avise por Telegram.
+- **Vigilante** = cada minuto mira qué webs toca comprobar, las visita, apunta el resultado y, si el estado cambia, avisa por Telegram.
 - **Herramientas** = el taller: uv instala, Ruff ordena, pytest comprueba, GitHub guarda y enseña.
 
 ## Hoja de ruta
@@ -50,7 +50,7 @@ flowchart TB
 |---|---|---|
 | 1 | Esqueleto del repo y primer endpoint | ✅ Hecho |
 | 2 | Base de datos y migraciones | ✅ Hecho |
-| 3 | CRUD de servicios + comprobaciones y programación (el corazón) | 🔄 3a (CRUD) y 3b (vigilante) hechos · 3c (alertas) pendiente |
+| 3 | CRUD de servicios + comprobaciones + alertas (el corazón) | ✅ Hecho |
 | 4 | Tests y CI (GitHub Actions) | ⏳ |
 | 5 | Autenticación JWT con roles | ⏳ |
 | 6 | Front mínimo (React + TS + Tailwind + Recharts) | ⏳ |
@@ -203,6 +203,31 @@ Flujo cada vez que cambie un modelo: tocar el modelo → `revision --autogenerat
 - `POST .../check` hace; `GET .../checks` consulta.
 - JSON: textos entre comillas, números sin ellas.
 - 422 con "JSON decode error" = JSON mal escrito; 422 con otro `msg` = datos que no pasan la validación.
+
+---
+
+## Paso 3c · Alertas por Telegram (30 nov 2026)
+
+### Qué se hizo
+- **Bot de Telegram** creado con @BotFather. Token y chat_id en `.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`); vacíos en `.env.example`.
+- **`Settings`**: `telegram_bot_token` y `telegram_chat_id` opcionales (`| None = None`). Sin ellos, el monitor funciona y solo registra la alerta en el log.
+- **`monitoring/alerts.py`**:
+  - `send_telegram(text)`: `POST` a la API de Telegram con httpx. Si falla, registra el código y la explicación de Telegram, nunca la URL (lleva el token).
+  - `notify_if_state_changed(service, previous_is_up, check)`: solo avisa si el estado cambia. 🔴 al caer, ✅ al recuperarse. Primera comprobación OK = sin aviso.
+- **`run_check`**: antes de comprobar, lee el `is_up` del último check; al final llama a `notify_if_state_changed`. Así avisan tanto el reloj como el botón manual.
+- **`main.py`**: `logging.getLogger("httpx").setLevel(logging.WARNING)`.
+- Probado: DOWN → 🔴, DOWN otra vez → nada, UP → ✅.
+
+### Incidente: token expuesto en el log
+httpx registra en INFO la URL completa de cada petición, y la URL de Telegram lleva el token. Apareció en la consola y se copió en un chat.
+**Qué se hizo:** revocar el token en @BotFather (`/revoke`), poner el nuevo en `.env`, y silenciar los INFO de httpx.
+**Lección:** un secreto que sale de su sitio se da por quemado y se cambia. Y ojo con lo que registran las librerías, no solo mi código.
+
+### Lecciones del paso 3c
+- En `getUpdates`, el chat_id es el `id` dentro de `"chat"`, no el `update_id` (se parecen mucho). Error "chat not found" = chat_id incorrecto.
+- Un 201 sin línea de Telegram en el log = no había cambio de estado, no se intentó enviar.
+- Errores 4xx de Telegram: 401 token mal · 404 URL mal (token con "bot" delante) · 400 chat not found.
+- Los IDs son matrículas, no contadores. Para vaciar la BD de pruebas en local: `TRUNCATE services RESTART IDENTITY CASCADE;` (nunca en producción).
 
 ---
 
@@ -458,7 +483,20 @@ Para responder con mis palabras (2-3 frases) y corregir con Claude.
 
 ⚠️ La clave no es optimizar, es simplificar y evitar desincronizaciones (servicios que nadie vigila tras un reinicio).
 
+### Paso 3c (respondidas y corregidas, 30 nov)
+
+**1. ¿Por qué solo avisas cuando cambia el estado?**
+> Solo aviso cuando el estado cambia (UP→DOWN o DOWN→UP). Antes de cada comprobación miro el resultado anterior; si es igual, no envío nada. Así recibo un aviso cuando algo cae y otro cuando se recupera, en vez de uno por minuto mientras está caído.
+
+**2. ¿Dónde guardas el token de Telegram y por qué? ¿Qué hiciste cuando apareció en un log?**
+> En el `.env`, que está en `.gitignore` y no sale de mi máquina; la app lo lee vía `Settings`. Cuando apareció en un log lo revoqué y generé uno nuevo, porque un secreto expuesto se da por comprometido. Y ajusté los logs: httpx solo registra avisos y mis errores muestran el motivo sin la URL.
+
+⚠️ No fue "una condición": fueron dos medidas (nivel de log de httpx a WARNING + no incluir la URL en mis mensajes de error).
+
+**3. ¿Por qué las variables de Telegram son opcionales y las de Postgres obligatorias?**
+> Porque el monitor funciona sin Telegram pero no sin base de datos. Las de Postgres son obligatorias y la app no arranca si faltan (a propósito); las de Telegram son opcionales y, si no están, la alerta solo se registra en el log. Así quien clone el repo puede probarlo sin configurar nada extra.
+
 ---
 
 ## Próximo paso
-**Paso 3c · Alertas**: avisar por Telegram cuando un servicio pasa de UP a DOWN (y cuando se recupera), sin repetir el aviso en cada comprobación.
+**Paso 4 · Tests y CI**: tests de verdad (CRUD, lógica de alertas) con una base de datos de pruebas, y GitHub Actions para que Ruff y pytest se ejecuten solos en cada push.
