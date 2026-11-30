@@ -58,6 +58,7 @@ def delete_service(service_id: int, db: DbSession) -> None:
     db.delete(service)
     db.commit()
 
+
 @router.post("/{service_id}/check", status_code=status.HTTP_201_CREATED)
 def check_service_now(service_id: int, db: DbSession) -> CheckRead:
     """Run an immediate check of a service."""

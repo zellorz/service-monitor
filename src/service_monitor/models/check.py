@@ -13,9 +13,7 @@ class Check(Base):
     service_id: Mapped[int] = mapped_column(
         ForeignKey("services.id", ondelete="CASCADE"), index=True
     )
-    checked_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     is_up: Mapped[bool]
     status_code: Mapped[int | None]  # None if there was no response at all
     response_time_ms: Mapped[int | None]

@@ -33,6 +33,7 @@ def send_telegram(text: str) -> None:
         except httpx.HTTPError as exc:
             logger.error("Telegram alert to %s failed: %s", chat_id, type(exc).__name__)
 
+
 def notify_if_state_changed(service: Service, previous_is_up: bool | None, check: Check) -> None:
     """Send an alert only when the state changes (UP→DOWN or DOWN→UP)."""
     if previous_is_up == check.is_up:
