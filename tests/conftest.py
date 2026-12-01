@@ -9,6 +9,7 @@ os.environ["POSTGRES_DB"] = "monitor_test"
 os.environ["SCHEDULER_ENABLED"] = "false"
 os.environ["TELEGRAM_BOT_TOKEN"] = ""
 os.environ["TELEGRAM_CHAT_IDS"] = ""
+os.environ["JWT_SECRET_KEY"] = "test-secret"
 
 
 @pytest.fixture(scope="session", autouse=True)

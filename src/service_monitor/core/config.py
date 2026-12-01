@@ -18,6 +18,10 @@ class Settings(BaseSettings):
             return []
         return [chat_id.strip() for chat_id in self.telegram_chat_ids.split(",") if chat_id.strip()]
 
+    jwt_secret_key: str  # required: the app won't start without it
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
+
     postgres_user: str
     postgres_password: str
     postgres_db: str
