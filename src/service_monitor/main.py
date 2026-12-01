@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from service_monitor.api.routes import health, services
+from service_monitor.api.routes import auth, health, services
 from service_monitor.core.config import settings
 from service_monitor.monitoring.scheduler import scheduler
 
@@ -24,3 +24,4 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 app.include_router(health.router)
 app.include_router(services.router)
+app.include_router(auth.router)

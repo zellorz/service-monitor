@@ -1,18 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from service_monitor.core.db import get_db
+from service_monitor.api.deps import DbSession
 from service_monitor.models import Check, Service
 from service_monitor.monitoring.checker import run_check
 from service_monitor.schemas.check import CheckRead
 from service_monitor.schemas.service import ServiceCreate, ServiceRead, ServiceUpdate
 
 router = APIRouter(prefix="/services", tags=["services"])
-
-DbSession = Annotated[Session, Depends(get_db)]  # alias to avoid repeating it in every endpoint
 
 
 def get_service_or_404(db: Session, service_id: int) -> Service:
