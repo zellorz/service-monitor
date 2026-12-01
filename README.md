@@ -1,4 +1,5 @@
 # Service Monitor
+![CI](https://github.com/zellorz/service-monitor/actions/workflows/ci.yml/badge.svg)
 
 Scheduled health checks for websites and APIs, with history and alerts.
 
