@@ -51,7 +51,7 @@ flowchart TB
 | 1 | Esqueleto del repo y primer endpoint | ✅ Hecho |
 | 2 | Base de datos y migraciones | ✅ Hecho |
 | 3 | CRUD de servicios + comprobaciones + alertas (el corazón) | ✅ Hecho |
-| 4 | Tests y CI (GitHub Actions) | ⏳ |
+| 4 | Tests y CI (GitHub Actions) | ✅ Hecho |
 | 5 | Autenticación JWT con roles | ⏳ |
 | 6 | Front mínimo (React + TS + Tailwind + Recharts) | ⏳ |
 | 7 | Despliegue (DigitalOcean) | ⏳ |
@@ -231,6 +231,76 @@ httpx registra en INFO la URL completa de cada petición, y la URL de Telegram l
 
 ---
 
+## Paso 4 · Tests y CI (30 nov – 1 dic 2026)
+
+### Lo esencial (sin fontanería)
+1. **Un test es: preparar, hacer, comprobar.** Para entenderlo basta con leer su nombre y sus `assert`.
+2. **Los tests no tocan mis datos ni internet**: base de datos propia que se limpia tras cada test, y webs/Telegram simulados.
+3. **Si un test falla, dice qué comportamiento se ha roto**, con el caso concreto y la evidencia.
+
+### 4a · Entorno de tests y tests del CRUD
+- Base de datos aparte: `monitor_test` (creada una vez con `docker compose exec db createdb -U monitor monitor_test`).
+- **`tests/conftest.py`** (se carga antes que cualquier test):
+  - Variables de entorno al principio (tienen prioridad sobre `.env`): `POSTGRES_DB=monitor_test`, reloj apagado, Telegram vacío.
+  - Fixture `create_tables` (una vez por ejecución): crea las tablas desde los modelos y las borra al final.
+  - Fixture `db`: sesión dentro de una transacción que se deshace (*rollback*) al acabar cada test → aislamiento.
+  - Fixture `client`: `TestClient` con `dependency_overrides[get_db]` → los endpoints usan la sesión de test.
+- **`tests/test_services.py`**: 6 tests (lista vacía, valores por defecto, URL inválida → 422, 404, PATCH parcial, DELETE).
+
+### 4b · Tests del vigilante y las alertas
+- **`tests/test_monitoring.py`**:
+  - Unitarios: `test_alerts_only_on_state_change` con `@pytest.mark.parametrize` (6 casos: la tabla de la lógica de alertas).
+  - Integración: `run_check` con `respx` (simula respuestas 200, 500 y `ConnectError` sin salir a internet).
+  - Fixture `sent` con `monkeypatch`: sustituye `send_telegram` por una lista que apunta los mensajes.
+- Resultado: **16 tests en ~0,4 s**.
+- Prueba de romperlo: comentar `if previous_is_up == check.is_up: return` → fallan los casos `[True-True-0]` y `[False-False-0]`, con el mensaje exacto que se habría enviado.
+
+### 4c · GitHub Actions
+- **`.github/workflows/ci.yml`**: en cada push a `main` (y en pull requests), una máquina Ubuntu con Postgres (`services`) ejecuta `uv sync --locked`, `ruff check`, `ruff format --check` y `pytest`.
+- Sello en el README: `![CI](https://github.com/zellorz/service-monitor/actions/workflows/ci.yml/badge.svg)`.
+- Acciones: `actions/checkout@v6` y `astral-sh/setup-uv@v7` (las versiones anteriores daban el aviso de Node.js 20 obsoleto; `setup-uv@v10` no existe como etiqueta).
+
+### Decisiones y por qué
+- **`create_all` en tests en lugar de Alembic**: más rápido; los tests prueban la app, no las migraciones.
+- **Transacción + rollback por test**: aislamiento sin tener que borrar datos a mano.
+- **Contraseña de Postgres escrita en `ci.yml`**: no es un secreto, es una base de datos de usar y tirar. Los secretos de verdad irían en GitHub Secrets.
+
+### Lecciones del paso 4
+- `ruff format` con Auto Save `afterDelay` no se aplica solo → ejecutar `uv run ruff format .` antes de cada commit (y el CI lo comprueba).
+- `*:Zone.Identifier`: archivos "fantasma" de Windows al arrastrar descargas a WSL → ignorados en `.gitignore`; mejor copiar con `cp` desde la terminal.
+- `pyproject.toml` = lista de la compra (versiones mínimas); `uv.lock` = ticket (versiones exactas). Cambian los dos con cada `uv add`/`uv remove`.
+- Paquete / librería / dependencia: lo que se instala con `uv add` es una **dependencia**. Plugin = algo que amplía otra herramienta.
+- Fijar versiones (`@v6`, `<4`) evita sorpresas, pero no se actualizan solas.
+- Las etiquetas de las GitHub Actions hay que comprobarlas: no todas las versiones tienen etiqueta corta.
+- `docker compose up` es **idempotente**: si ya está encendido, no hace nada.
+- Cada push a `main` = una ejecución nueva en la pestaña Actions.
+
+---
+
+## Pendientes
+
+### Traducir los comentarios del código al inglés
+Decisión (30 nov): todo el código en inglés (comentarios, docstrings, variables, logs, commits); el devlog sigue en castellano. Pendiente de hacer con Claude Code. Commit al terminar: `refactor: translate code comments to English`.
+
+Para encontrar restos: Ctrl+Shift+F, activar `.*` (regex), buscar `[áéíóúñ¿¡]`, excluir `docs, migrations/versions`.
+
+### Varios chats de Telegram
+Hecho en código (`TELEGRAM_CHAT_IDS=123,-100456`, `telegram_chat_id_list` en `Settings`, `try` dentro del bucle para que un chat que falle no corte los demás). Grupo: añadir el bot, mencionarlo (`/start@bot`), id negativo de `"chat"` en `getUpdates` (con el signo menos).
+
+### Ideas para después del paso 7
+- **Evitar falsas alarmas (falsos positivos).** El monitor no distingue entre "la web no responde" y "mi conexión ha fallado": en ambos casos guarda DOWN. Observado el 30 nov: WoW saltó 🔴 y al minuto ✅ (¿microcorte suyo o mío?). Pista: si la comprobación caída tiene `status_code` 5xx, el fallo es suyo; si tiene `status_code: null` con `ConnectError`/`ReadTimeout`, pudo ser cualquiera. Soluciones, de simple a completa:
+  1. **Confirmar antes de avisar:** alertar solo tras 2 fallos seguidos (o reintentar a los pocos segundos). Candidata a hacerse junto a los tests del paso 4, porque es lógica pura y se puede testear sin red.
+  2. **Comprobación de control:** si algo falla, comprobar también una web fiable; si esa también falla, el problema es mío y no se avisa.
+  3. **Varias ubicaciones:** comprobar desde varios sitios y avisar solo si coinciden (lo que hacen los servicios profesionales). El despliegue en DigitalOcean ya reduce mucho el problema.
+- **Comprobaciones TCP, no solo webs.** Hoy el monitor solo hace peticiones HTTP (como un navegador). Muchos servicios (servidores de juegos, bases de datos, servidores de correo…) no hablan HTTP, sino que escuchan en un puerto TCP propio. Ampliación: un campo `check_type` (`http` | `tcp`) en el modelo `Service` (+ migración), un campo de puerto, y una función `run_tcp_check` que intente abrir una conexión a `host:puerto` (si conecta, está arriba). Limitaciones a tener en cuenta: un puerto abierto no garantiza que el servicio funcione; los servicios UDP no se pueden comprobar así; algunos servidores bloquean conexiones no solicitadas. Si el servicio tiene página o API de estado oficial, mejor usar esa.
+  - **Ejemplo donde sí funciona: servidores de Minecraft (Java Edition).** Escuchan en TCP, puerto 25565 por defecto, y tienen un mecanismo pensado para que cualquiera consulte su estado (*Server List Ping*: el mismo que usa el juego para mostrar la lista de servidores), que devuelve si está online, jugadores conectados, versión y latencia. Las direcciones de los servidores públicos se anuncian abiertamente. Primer nivel: comprobar que el puerto acepta conexión; segundo nivel: hablar el *Server List Ping* para saber si responde de verdad (en Python existe la librería `mcstatus`).
+  - **Ejemplo donde no conviene: WoW Forever** (oficial de Blizzard, sin lista de reinos tradicional). Los servidores de login de Blizzard no están documentados para terceros y dan servicio a varios juegos a la vez, así que un puerto abierto no dice gran cosa. Ahí lo sensato es la página de estado oficial de Blizzard o su API para desarrolladores.
+
+### Dónde se cambia el texto de las alertas
+`monitoring/alerts.py` → `notify_if_state_changed`, las dos líneas `text = f"..."`. Lo que va entre `{}` se rellena con datos reales (`{service.name}`, `{check.response_time_ms}`…).
+
+---
+
 ## Rutina de trabajo
 
 ### Al empezar
@@ -403,6 +473,14 @@ git log --oneline              # historial
 - **Ctrl+Shift+M** panel de problemas · **Ctrl+Shift+V** vista previa Markdown
 - Punto blanco en la pestaña = sin guardar
 
+### Antes de cada commit
+```bash
+uv run ruff format .
+uv run ruff check .
+uv run pytest
+git status          # ¿sale algo que no debería? (.env, Zone.Identifier…)
+```
+
 ### Postgres
 ```bash
 docker compose exec db psql -U monitor -d monitor   # entrar en la consola de Postgres
@@ -483,6 +561,21 @@ Para responder con mis palabras (2-3 frases) y corregir con Claude.
 
 ⚠️ La clave no es optimizar, es simplificar y evitar desincronizaciones (servicios que nadie vigila tras un reinicio).
 
+### Paso 4 (respondidas y corregidas, 1 dic)
+
+**1. ¿Por qué los tests usan una base de datos distinta de la de desarrollo?**
+> Porque los tests crean y borran datos: con una BD propia no tocan mis datos de desarrollo. Además, cada test trabaja dentro de una transacción que se deshace al acabar, así que todos empiezan desde cero y no dependen unos de otros.
+
+⚠️ No es por los cortes de conexión (eso lo resuelve el mocking): es para no ensuciar/romper mis datos y partir siempre de un estado limpio.
+
+**2. ¿Qué es mockear internet y Telegram, y por qué?**
+> Sustituir algo externo por una imitación que controlo. httpx no sale a internet (respx responde lo que le digo) y Telegram no envía nada (solo apunta los mensajes). Así los tests son rápidos, siempre dan el mismo resultado, y puedo simular caídas o timeouts cuando quiera.
+
+**3. ¿Qué hace GitHub Actions al hacer push y qué aporta el ✅?**
+> En cada push, GitHub levanta una máquina limpia con Postgres, instala las dependencias exactas del `uv.lock` y ejecuta Ruff (estilo y formato) y pytest. Si algo falla, el commit sale en rojo y me avisa. El ✅ demuestra que el proyecto funciona fuera de mi máquina, y es lo primero que mira quien revisa el repo.
+
+⚠️ No sustituye a ejecutar las comprobaciones yo antes del commit: es una segunda red. Y `ruff format --check` solo comprueba, no cambia nada.
+
 ### Paso 3c (respondidas y corregidas, 30 nov)
 
 **1. ¿Por qué solo avisas cuando cambia el estado?**
@@ -499,4 +592,4 @@ Para responder con mis palabras (2-3 frases) y corregir con Claude.
 ---
 
 ## Próximo paso
-**Paso 4 · Tests y CI**: tests de verdad (CRUD, lógica de alertas) con una base de datos de pruebas, y GitHub Actions para que Ruff y pytest se ejecuten solos en cada push.
+**Paso 5 · Autenticación JWT con roles**: usuarios con contraseña cifrada, login que devuelve un token, y endpoints protegidos (solo usuarios registrados ven sus servicios; solo admin puede ciertas cosas).
