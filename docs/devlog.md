@@ -52,7 +52,7 @@ flowchart TB
 | 2 | Base de datos y migraciones | ✅ Hecho |
 | 3 | CRUD de servicios + comprobaciones + alertas (el corazón) | ✅ Hecho |
 | 4 | Tests y CI (GitHub Actions) | ✅ Hecho |
-| 5 | Autenticación JWT con roles | ⏳ |
+| 5 | Autenticación JWT con roles | ✅ Hecho |
 | 6 | Front mínimo (React + TS + Tailwind + Recharts) | ⏳ |
 | 7 | Despliegue (DigitalOcean) | ⏳ |
 | Extra | Redis, AWS | opcional |
@@ -277,6 +277,39 @@ httpx registra en INFO la URL completa de cada petición, y la URL de Telegram l
 
 ---
 
+## Paso 5 · Autenticación JWT con roles (1–3 dic 2026)
+
+### Lo esencial
+**El login te da una pulsera (token). Los endpoints protegidos piden la pulsera mediante una dependencia (`CurrentUser` o `AdminUser`). Sin pulsera, 401; con pulsera pero sin permiso, 403.**
+
+### Qué se hizo
+- **Dependencias**: `pwdlib[argon2]` (hash de contraseñas) y `pyjwt` (tokens).
+- **`JWT_SECRET_KEY`** en `.env` (generada con `openssl rand -hex 32`), obligatoria y de **mínimo 32 caracteres** (`Field(min_length=32)`): la app no arranca con una clave débil. `jwt_algorithm="HS256"`, `access_token_expire_minutes=60`.
+- **Modelo `User`** (tabla `users`): `email` único, `hashed_password` (nunca la contraseña), `role` (`Role.USER` / `Role.ADMIN`, un `StrEnum`), `created_at`. Migración aplicada.
+- **`core/security.py`**: `hash_password` / `verify_password` y `create_access_token` / `decode_access_token` (el token lleva `sub` = id del usuario y `exp` = caducidad).
+- **Schemas** (`schemas/user.py`): `UserCreate` (email validado, contraseña ≥ 8), `UserRead` (**sin** `hashed_password`), `Token`.
+- **`api/deps.py`**: `DbSession` (movido desde `services.py`), `get_current_user` (token → usuario, o 401), `require_admin` (o 403), alias `CurrentUser` y `AdminUser`.
+- **`api/routes/auth.py`**: `POST /auth/register` (201, o 409 si el email existe), `POST /auth/login` (formulario OAuth2 → token; mismo mensaje para email o contraseña incorrectos), `GET /auth/me`.
+- **Servicios protegidos**: lectura (`GET`) → `CurrentUser`; escritura y comprobación manual → `AdminUser`. `/health`, `/auth/register` y `/auth/login` siguen públicos.
+- **Primer admin**: `UPDATE users SET role = 'admin' WHERE email = '...';` directamente en Postgres.
+- **Tests**: fixtures `admin_client` y `user_client` (crean un usuario y le ponen la cabecera `Authorization: Bearer <token>`); `test_services.py` pasa a usar `admin_client`; nuevo `test_auth.py` con 8 tests de las puertas. **24 tests.**
+
+### Decisiones y por qué
+- **El rol no va dentro del token**, se consulta en la BD en cada petición: un ascenso o una retirada de permisos tiene efecto inmediato, sin repetir el login.
+- **`UserRead` sin `hashed_password`**: aunque un endpoint devuelva el objeto `User`, el schema de respuesta filtra la contraseña.
+- **Mismo error para email inexistente y contraseña incorrecta**: no revela qué emails están registrados.
+- **Primer admin con SQL**: resuelve el "huevo y la gallina" sin abrir un endpoint peligroso.
+
+### Lecciones del paso 5
+- `_` como nombre de parámetro = "lo necesito, pero no uso el valor" (aquí, solo para que pase el portero).
+- Proteger endpoints rompe los tests que no llevan pulsera (401): es la prueba de que funciona. No hacer push con el CI en rojo; arreglar los tests y hacer un solo commit.
+- `InsecureKeyLengthWarning`: PyJWT avisa si la clave tiene menos de 32 bytes.
+- El login recibe un formulario (`data=` en los tests), no JSON.
+- `UPDATE` sin `WHERE` cambia todas las filas.
+- Imports: dentro de cada grupo, orden alfabético por módulo (`pydantic` antes que `pydantic_settings`). Lo arregla `ruff check --fix`.
+
+---
+
 ## Pendientes
 
 ### Traducir los comentarios del código al inglés
@@ -491,6 +524,8 @@ docker compose exec db psql -U monitor -d monitor   # entrar en la consola de Po
 # SQL siempre termina en ;   (si el prompt es monitor-# está esperando el ;)
 docker compose logs db       # qué ha dicho Postgres (primer sitio a mirar si falla)
 docker compose stop db / start db   # parar/arrancar sin borrar
+# nombrar admin a un usuario:
+docker compose exec db psql -U monitor -d monitor -c "UPDATE users SET role = 'admin' WHERE email = 'tu@email.com';"
 ```
 
 ### Lecciones del paso 1
@@ -576,6 +611,21 @@ Para responder con mis palabras (2-3 frases) y corregir con Claude.
 
 ⚠️ No sustituye a ejecutar las comprobaciones yo antes del commit: es una segunda red. Y `ruff format --check` solo comprueba, no cambia nada.
 
+### Paso 5 (respondidas y corregidas, 3 dic)
+
+**1. ¿Por qué no guardas las contraseñas y qué guardas en su lugar?**
+> Nunca guardo la contraseña: guardo su hash, calculado con Argon2, que es de una sola dirección. En el login calculo el hash de lo que escribe el usuario y lo comparo con el guardado. Si alguien robara la base de datos, no obtendría las contraseñas.
+
+**2. ¿Qué es el token del login y por qué nadie puede fabricarse uno de admin?**
+> Es un JWT: un token firmado que dice "soy el usuario X" y cuándo caduca. Lo envío en cada petición y la API comprueba la firma sin pedir la contraseña otra vez. La firma se hace con una clave secreta que solo tiene el servidor: si alguien modifica el token, la firma no cuadra y se rechaza. El rol no va en el token: se consulta en la base de datos en cada petición.
+
+⚠️ El token de un admin no es especial: todos son iguales. Lo que protege es la firma (clave secreta), y el rol vive en la BD.
+
+**3. ¿Qué diferencia hay entre un 401 y un 403?**
+> 401: no sé quién eres (no hay token, es inválido o ha caducado). 403: sé quién eres, pero no tienes permiso. Un usuario normal puede consultar servicios, pero si intenta crear o borrar uno recibe un 403, porque eso es solo para admin.
+
+⚠️ El 401 no es "la BD no te conoce": es que la API no puede identificarte a partir del token.
+
 ### Paso 3c (respondidas y corregidas, 30 nov)
 
 **1. ¿Por qué solo avisas cuando cambia el estado?**
@@ -592,4 +642,4 @@ Para responder con mis palabras (2-3 frases) y corregir con Claude.
 ---
 
 ## Próximo paso
-**Paso 5 · Autenticación JWT con roles**: usuarios con contraseña cifrada, login que devuelve un token, y endpoints protegidos (solo usuarios registrados ven sus servicios; solo admin puede ciertas cosas).
+**Paso 6 · Front mínimo**: React + TypeScript (Vite), Tailwind y Recharts. Login, lista de servicios con su estado y gráfica del historial de cada uno.
