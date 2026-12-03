@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,7 +19,7 @@ class Settings(BaseSettings):
             return []
         return [chat_id.strip() for chat_id in self.telegram_chat_ids.split(",") if chat_id.strip()]
 
-    jwt_secret_key: str  # required: the app won't start without it
+    jwt_secret_key: str = Field(min_length=32)  # required; short keys are easy to brute-force
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 

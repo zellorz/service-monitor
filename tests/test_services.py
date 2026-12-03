@@ -6,12 +6,12 @@ def create_service(client, **overrides):
     return response.json()
 
 
-def test_list_services_starts_empty(client):
-    assert client.get("/services").json() == []
+def test_list_services_starts_empty(admin_client):
+    assert admin_client.get("/services").json() == []
 
 
-def test_create_service_applies_defaults(client):
-    body = create_service(client)
+def test_create_service_applies_defaults(admin_client):
+    body = create_service(admin_client)
 
     assert body["name"] == "Example"
     assert body["url"] == "https://example.com/"
@@ -19,19 +19,19 @@ def test_create_service_applies_defaults(client):
     assert body["is_active"] is True
 
 
-def test_create_service_rejects_invalid_url(client):
-    response = client.post("/services", json={"name": "Bad", "url": "not-a-url"})
+def test_create_service_rejects_invalid_url(admin_client):
+    response = admin_client.post("/services", json={"name": "Bad", "url": "not-a-url"})
     assert response.status_code == 422
 
 
-def test_get_missing_service_returns_404(client):
-    assert client.get("/services/999").status_code == 404
+def test_get_missing_service_returns_404(admin_client):
+    assert admin_client.get("/services/999").status_code == 404
 
 
-def test_update_changes_only_sent_fields(client):
-    service = create_service(client)
+def test_update_changes_only_sent_fields(admin_client):
+    service = create_service(admin_client)
 
-    response = client.patch(f"/services/{service['id']}", json={"interval_minutes": 10})
+    response = admin_client.patch(f"/services/{service['id']}", json={"interval_minutes": 10})
 
     assert response.status_code == 200
     body = response.json()
@@ -39,8 +39,8 @@ def test_update_changes_only_sent_fields(client):
     assert body["name"] == "Example"
 
 
-def test_delete_service(client):
-    service = create_service(client)
+def test_delete_service(admin_client):
+    service = create_service(admin_client)
 
-    assert client.delete(f"/services/{service['id']}").status_code == 204
-    assert client.get(f"/services/{service['id']}").status_code == 404
+    assert admin_client.delete(f"/services/{service['id']}").status_code == 204
+    assert admin_client.get(f"/services/{service['id']}").status_code == 404

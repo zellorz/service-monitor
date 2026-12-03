@@ -29,7 +29,7 @@ jobs:
       POSTGRES_PASSWORD: monitor
       POSTGRES_DB: monitor_test
       POSTGRES_HOST: localhost
-      JWT_SECRET_KEY: test-secret
+      JWT_SECRET_KEY: test-secret-key-only-for-tests-not-for-production
 
     steps:
       - uses: actions/checkout@v6

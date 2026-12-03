@@ -9,7 +9,7 @@ os.environ["POSTGRES_DB"] = "monitor_test"
 os.environ["SCHEDULER_ENABLED"] = "false"
 os.environ["TELEGRAM_BOT_TOKEN"] = ""
 os.environ["TELEGRAM_CHAT_IDS"] = ""
-os.environ["JWT_SECRET_KEY"] = "test-secret"
+os.environ["JWT_SECRET_KEY"] = "test-secret-key-only-for-tests-not-for-production"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -40,7 +40,7 @@ def db():
 
 @pytest.fixture
 def client(db):
-    """API client whose endpoints use the test session."""
+    """API client whose endpoints use the test session (not logged in)."""
     from service_monitor.core.db import get_db
     from service_monitor.main import app
 
@@ -48,3 +48,27 @@ def client(db):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+def _login_as(client, db, email: str, role: str):
+    """Create a user in the test database and attach its token to the client."""
+    from service_monitor.core.security import create_access_token, hash_password
+    from service_monitor.models import User
+
+    user = User(email=email, hashed_password=hash_password("password123"), role=role)
+    db.add(user)
+    db.commit()
+    client.headers["Authorization"] = f"Bearer {create_access_token(user.id)}"
+    return client
+
+
+@pytest.fixture
+def admin_client(client, db):
+    """API client logged in as an admin."""
+    return _login_as(client, db, "admin@example.com", "admin")
+
+
+@pytest.fixture
+def user_client(client, db):
+    """API client logged in as a regular user."""
+    return _login_as(client, db, "user@example.com", "user")
