@@ -1,1 +1,13 @@
 @import "tailwindcss";
+
+/* Tell the browser the UI is dark, so native controls (scrollbars, autofill...) match */
+:root {
+  color-scheme: dark;
+}
+
+/* Keep Chrome's autofill from painting inputs light blue */
+input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--color-slate-950) inset;
+  -webkit-text-fill-color: var(--color-slate-100);
+  caret-color: var(--color-slate-100);
+}
