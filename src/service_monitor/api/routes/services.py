@@ -8,7 +8,12 @@ from service_monitor.api.deps import AdminUser, CurrentUser, DbSession
 from service_monitor.models import Check, Service
 from service_monitor.monitoring.checker import run_check
 from service_monitor.schemas.check import CheckRead
-from service_monitor.schemas.service import ServiceCreate, ServiceRead, ServiceUpdate
+from service_monitor.schemas.service import (
+    ServiceCreate,
+    ServiceRead,
+    ServiceUpdate,
+    ServiceWithStatus,
+)
 
 router = APIRouter(prefix="/services", tags=["services"])
 
@@ -20,9 +25,25 @@ def get_service_or_404(db: Session, service_id: int) -> Service:
     return service
 
 
+def get_last_check(db: Session, service_id: int) -> Check | None:
+    return db.scalar(
+        select(Check)
+        .where(Check.service_id == service_id)
+        .order_by(Check.checked_at.desc())
+        .limit(1)
+    )
+
+
 @router.get("")
-def list_services(db: DbSession, _: CurrentUser) -> list[ServiceRead]:
-    return db.scalars(select(Service).order_by(Service.id)).all()
+def list_services(db: DbSession, _: CurrentUser) -> list[ServiceWithStatus]:
+    services = db.scalars(select(Service).order_by(Service.id)).all()
+    result = []
+    for service in services:
+        item = ServiceWithStatus.model_validate(service)
+        last_check = get_last_check(db, service.id)
+        item.last_check = CheckRead.model_validate(last_check) if last_check else None
+        result.append(item)
+    return result
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

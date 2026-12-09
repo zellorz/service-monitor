@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
+from service_monitor.schemas.check import CheckRead
+
 
 class ServiceBase(BaseModel):
     """Fields shared by create and read."""
@@ -32,3 +34,9 @@ class ServiceRead(ServiceBase):
 
     id: int
     created_at: datetime
+
+
+class ServiceWithStatus(ServiceRead):
+    """Service plus its most recent check, for the dashboard."""
+
+    last_check: CheckRead | None = None

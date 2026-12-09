@@ -44,3 +44,11 @@ def test_delete_service(admin_client):
 
     assert admin_client.delete(f"/services/{service['id']}").status_code == 204
     assert admin_client.get(f"/services/{service['id']}").status_code == 404
+
+
+def test_list_services_includes_last_check(admin_client):
+    create_service(admin_client)
+
+    body = admin_client.get("/services").json()
+
+    assert body[0]["last_check"] is None  # never checked yet
