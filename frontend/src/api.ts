@@ -41,3 +41,22 @@ export async function getMe(token: string): Promise<User> {
   }
   return response.json()
 }
+
+export type Service = {
+  id: number
+  name: string
+  url: string
+  interval_minutes: number
+  is_active: boolean
+  created_at: string
+}
+
+export async function getServices(token: string): Promise<Service[]> {
+  const response = await fetch('/api/services', {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) {
+    throw new Error('Could not load services')
+  }
+  return response.json()
+}

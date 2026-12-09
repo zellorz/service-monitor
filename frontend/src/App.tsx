@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react'
 import LoginForm from './LoginForm'
+import ServiceList from './ServiceList'
 import { getMe, getStoredToken, storeToken, type User } from './api'
 
 export default function App() {
   const [token, setToken] = useState<string | null>(getStoredToken)
   const [user, setUser] = useState<User | null>(null)
 
-  // Whenever the token changes, ask the API who we are
   useEffect(() => {
     if (!token) return
     getMe(token)
       .then(setUser)
       .catch(() => {
-        // Invalid or expired token: forget it and show the login again
         storeToken(null)
         setToken(null)
       })
@@ -29,23 +28,32 @@ export default function App() {
     setUser(null)
   }
 
+  if (!token) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-950 p-6 text-slate-100">
+        <LoginForm onLogin={handleLogin} />
+      </main>
+    )
+  }
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 p-6 text-slate-100">
-      {token ? (
-        <div className="text-center">
-          <p className="text-slate-400">Signed in as</p>
-          <p className="text-xl font-semibold">{user?.email ?? '…'}</p>
-          <p className="text-sm text-slate-500">{user?.role}</p>
+    <main className="min-h-screen bg-slate-950 p-6 text-slate-100">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <header className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Service Monitor</h1>
+            <p className="text-sm text-slate-400">{user ? `${user.email} · ${user.role}` : '…'}</p>
+          </div>
           <button
             onClick={handleLogout}
-            className="mt-4 rounded-lg border border-slate-700 px-4 py-2 text-sm transition hover:bg-slate-800"
+            className="rounded-lg border border-slate-700 px-4 py-2 text-sm transition hover:bg-slate-800"
           >
             Sign out
           </button>
-        </div>
-      ) : (
-        <LoginForm onLogin={handleLogin} />
-      )}
+        </header>
+
+        <ServiceList token={token} />
+      </div>
     </main>
   )
 }
