@@ -42,6 +42,15 @@ export async function getMe(token: string): Promise<User> {
   return response.json()
 }
 
+export type Check = {
+  id: number
+  checked_at: string
+  is_up: boolean
+  status_code: number | null
+  response_time_ms: number | null
+  error: string | null
+}
+
 export type Service = {
   id: number
   name: string
@@ -49,6 +58,7 @@ export type Service = {
   interval_minutes: number
   is_active: boolean
   created_at: string
+  last_check: Check | null
 }
 
 export async function getServices(token: string): Promise<Service[]> {

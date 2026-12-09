@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getServices, type Service } from './api'
 import Card from './components/Card'
+import StatusBadge from './components/StatusBadge'
 
 type Props = {
   token: string
@@ -25,10 +26,19 @@ export default function ServiceList({ token }: Props) {
       {services.map((service) => (
         <li key={service.id}>
           <Card>
-            <h2 className="font-semibold">{service.name}</h2>
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="font-semibold">{service.name}</h2>
+              <StatusBadge check={service.last_check} />
+            </div>
             <p className="mt-1 truncate text-sm text-slate-400">{service.url}</p>
             <p className="mt-3 text-xs text-slate-500">
-              Every {service.interval_minutes} min · {service.is_active ? 'Active' : 'Paused'}
+              {service.last_check
+                ? `${service.last_check.response_time_ms ?? '—'} ms · checked at ${new Date(
+                    service.last_check.checked_at,
+                  ).toLocaleTimeString()}`
+                : 'Not checked yet'}
+              {` · every ${service.interval_minutes} min`}
+              {service.is_active ? '' : ' · paused'}
             </p>
           </Card>
         </li>
