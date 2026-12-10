@@ -101,3 +101,13 @@ export async function deleteService(token: string, id: number): Promise<void> {
     throw new Error('Could not delete the service')
   }
 }
+
+export async function getChecks(token: string, serviceId: number, limit = 50): Promise<Check[]> {
+  const response = await fetch(`/api/services/${serviceId}/checks?limit=${limit}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) {
+    throw new Error('Could not load the check history')
+  }
+  return response.json()
+}

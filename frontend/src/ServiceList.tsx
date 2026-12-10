@@ -4,6 +4,7 @@ import { deleteService, getServices, type Service } from './api'
 import Card from './components/Card'
 import StatusBadge from './components/StatusBadge'
 import Button from './components/Button'
+import ServiceHistory from './ServiceHistory'
 
 const REFRESH_MS = 30_000 // refresh every 30 seconds
 
@@ -15,6 +16,7 @@ type Props = {
 export default function ServiceList({ token, isAdmin }: Props) {
   const [services, setServices] = useState<Service[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<number | null>(null)
 
   useEffect(() => {
     function load() {
@@ -74,15 +76,20 @@ export default function ServiceList({ token, isAdmin }: Props) {
                   {` · every ${service.interval_minutes} min`}
                   {service.is_active ? '' : ' · paused'}
                 </p>
-                              {isAdmin && (
+                <div className="mt-4 flex gap-2">
                   <Button
-                    variant="danger"
-                    className="mt-4"
-                    onClick={() => void handleDelete(service)}
+                    variant="secondary"
+                    onClick={() => setOpenId(openId === service.id ? null : service.id)}
                   >
-                    Delete
+                    {openId === service.id ? 'Hide history' : 'History'}
                   </Button>
-                )}
+                  {isAdmin && (
+                    <Button variant="danger" onClick={() => void handleDelete(service)}>
+                      Delete
+                    </Button>
+                  )}
+                </div>
+                {openId === service.id && <ServiceHistory token={token} serviceId={service.id} />}
               </Card>
             </li>
           ))}
