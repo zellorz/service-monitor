@@ -52,7 +52,7 @@ export default function App() {
           </button>
         </header>
 
-        <ServiceList token={token} />
+        <ServiceList token={token} isAdmin={user?.role === 'admin'} />
       </div>
     </main>
   )

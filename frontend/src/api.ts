@@ -70,3 +70,24 @@ export async function getServices(token: string): Promise<Service[]> {
   }
   return response.json()
 }
+
+export async function createService(
+  token: string,
+  data: { name: string; url: string; interval_minutes: number },
+): Promise<Service> {
+  const response = await fetch('/api/services', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  })
+  if (!response.ok) {
+    throw new Error(
+      response.status === 422 ? 'Check the name, URL and interval' : 'Could not create the service',
+    )
+  }
+  const created: Omit<Service, 'last_check'> = await response.json()
+  return { ...created, last_check: null } // a brand-new service has no checks yet
+}
