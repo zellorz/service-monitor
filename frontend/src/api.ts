@@ -91,3 +91,13 @@ export async function createService(
   const created: Omit<Service, 'last_check'> = await response.json()
   return { ...created, last_check: null } // a brand-new service has no checks yet
 }
+
+export async function deleteService(token: string, id: number): Promise<void> {
+  const response = await fetch(`/api/services/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) {
+    throw new Error('Could not delete the service')
+  }
+}

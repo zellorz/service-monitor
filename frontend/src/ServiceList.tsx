@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import AddServiceForm from './AddServiceForm'
-import { getServices, type Service } from './api'
+import { deleteService, getServices, type Service } from './api'
 import Card from './components/Card'
 import StatusBadge from './components/StatusBadge'
+import Button from './components/Button'
 
 const REFRESH_MS = 30_000 // refresh every 30 seconds
 
@@ -29,6 +30,16 @@ export default function ServiceList({ token, isAdmin }: Props) {
     const timer = setInterval(load, REFRESH_MS) // then every 30 s
     return () => clearInterval(timer) // stop when the component disappears
   }, [token])
+
+    async function handleDelete(service: Service) {
+    if (!window.confirm(`Delete "${service.name}" and all its check history?`)) return
+    try {
+      await deleteService(token, service.id)
+      setServices((current) => (current ?? []).filter((item) => item.id !== service.id))
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Something went wrong')
+    }
+  }
 
   if (error) return <p className="text-red-400">{error}</p>
   if (services === null) return <p className="text-slate-400">Loading services…</p>
@@ -63,6 +74,15 @@ export default function ServiceList({ token, isAdmin }: Props) {
                   {` · every ${service.interval_minutes} min`}
                   {service.is_active ? '' : ' · paused'}
                 </p>
+                              {isAdmin && (
+                  <Button
+                    variant="danger"
+                    className="mt-4"
+                    onClick={() => void handleDelete(service)}
+                  >
+                    Delete
+                  </Button>
+                )}
               </Card>
             </li>
           ))}
