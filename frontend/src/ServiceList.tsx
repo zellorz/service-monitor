@@ -3,6 +3,8 @@ import { getServices, type Service } from './api'
 import Card from './components/Card'
 import StatusBadge from './components/StatusBadge'
 
+const REFRESH_MS = 30_000 // refresh every 30 seconds
+
 type Props = {
   token: string
 }
@@ -12,9 +14,18 @@ export default function ServiceList({ token }: Props) {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    getServices(token)
-      .then(setServices)
-      .catch((err: Error) => setError(err.message))
+    function load() {
+      getServices(token)
+        .then((data) => {
+          setServices(data)
+          setError(null)
+        })
+        .catch((err: Error) => setError(err.message))
+    }
+
+    load() // first load, right away
+    const timer = setInterval(load, REFRESH_MS) // then every 30 s
+    return () => clearInterval(timer) // stop when the component disappears
   }, [token])
 
   if (error) return <p className="text-red-400">{error}</p>
