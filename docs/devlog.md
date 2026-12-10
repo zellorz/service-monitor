@@ -12,7 +12,7 @@ Le das al monitor una lista de webs o APIs; él las visita cada X minutos, apunt
 
 ```mermaid
 flowchart TB
-    browser["Navegador / Swagger<br/>pide datos por HTTP"]
+    browser["Front React (navegador) / Swagger<br/>pide datos por HTTP"]
 
     subgraph compose["Docker compose · se levanta con un comando"]
         api["API · FastAPI<br/>endpoints, mi código"]
@@ -53,8 +53,9 @@ flowchart TB
 | 3 | CRUD de servicios + comprobaciones + alertas (el corazón) | ✅ Hecho |
 | 4 | Tests y CI (GitHub Actions) | ✅ Hecho |
 | 5 | Autenticación JWT con roles | ✅ Hecho |
-| 6 | Front mínimo (React + TS + Tailwind + Recharts) | ⏳ |
+| 6 | Front mínimo (React + TS + Tailwind + Recharts) | ✅ Hecho |
 | 7 | Despliegue (DigitalOcean) | ⏳ |
+| 8 | Pulido visual: bocetos rápidos en Figma y adaptación del front | ⏳ (cuando todo el sistema esté montado) |
 | Extra | Redis, AWS | opcional |
 
 ## Método de trabajo (desde el paso 2)
@@ -310,6 +311,87 @@ httpx registra en INFO la URL completa de cada petición, y la URL de Telegram l
 
 ---
 
+## Paso 6 · Front (3–10 dic 2026)
+
+### Lo esencial
+1. **El front es otro cliente de la misma API**, como Swagger, pero con interfaz propia. Se descarga al navegador y se ejecuta allí.
+2. **React = componentes + estado.** Un componente es una función que devuelve lo que se ve; cuando cambia su estado (`useState`), React lo redibuja.
+3. **El front oculta; la API protege.** Ocultar un botón es comodidad, no seguridad.
+
+### Equivalencias Python ↔ JavaScript
+| Back (Python) | Front (JavaScript) |
+|---|---|
+| Python | Node.js (para las herramientas) |
+| uv | npm |
+| `pyproject.toml` / `uv.lock` | `package.json` / `package-lock.json` |
+| `.venv/` | `node_modules/` |
+| `uv run fastapi dev` | `npm run dev` (Vite) |
+| `ruff check` | `npm run lint` (ESLint) |
+| `ruff format` | Prettier (no instalado) |
+| schemas Pydantic | `type` de TypeScript |
+| httpx | `fetch` |
+| f-strings `f"...{x}"` | template strings `` `...${x}` `` |
+
+### 6a · Instalación
+- **Node** con **nvm** (`nvm install --lts`). nvm es a Node lo que uv a Python.
+- **Proyecto**: `npm create vite@latest frontend -- --template react-ts` → carpeta `frontend/` en el mismo repo (**monorepo**). Linter: ESLint (estándar de la industria).
+- **Tailwind v4**: `npm install tailwindcss @tailwindcss/vite`, plugin en `vite.config.ts`, `@import "tailwindcss";` en `index.css`. Las clases de Tailwind funcionan como tokens de diseño.
+- **Cadena SPA** (*Single Page Application*): `index.html` (página casi vacía con `<div id="root">`) → `src/main.tsx` (carga el CSS y pinta `<App />` en `root`) → `src/App.tsx` (decide qué pantalla se ve).
+
+### 6b · Conexión con la API y login
+- **Proxy de Vite** (`vite.config.ts`): todo lo que el front pide a `/api/...` se reenvía a `http://localhost:8000/...`. Evita el bloqueo **CORS** (puertos distintos = sitios distintos para el navegador) y se parece a producción.
+- **`src/api.ts`**: todas las llamadas a la API en un sitio (`login`, `getMe`, `getServices`, `createService`, `deleteService`, `getChecks`) y los tipos (`User`, `Service`, `Check`).
+- **`LoginForm.tsx`**: inputs controlados (`value` + `onChange`), estados de error y de carga, `event.preventDefault()`, prop `onLogin`. El login envía un formulario (`URLSearchParams`), no JSON.
+- **`App.tsx`**: guarda el token en `localStorage` (sobrevive a recargar); `useEffect` pregunta a `/auth/me` quién eres; si el token ha caducado, vuelve al login.
+- Fondo azul de los campos = **autocompletado de Chrome** → arreglado con `color-scheme: dark` y el truco de `-webkit-autofill` en `index.css`.
+
+### 6c · Lista de servicios
+- **`ServiceList.tsx`**: `services.map(...)` con `key={service.id}`; estados de **cargando, error y vacío**.
+- **Componentes base** en `src/components/`: `Card`, `StatusBadge` (Up / Down / Pending), `Button` (variantes `primary`, `secondary`, `danger`).
+- **Back adaptado al front**: schema `ServiceWithStatus` (servicio + `last_check`) y `get_last_check()` en `GET /services`. Test nuevo (25 tests).
+- Hora local: `new Date(checked_at).toLocaleTimeString()` convierte el UTC de la API a la hora del navegador.
+- **Polling** cada 30 s con `setInterval`, y limpieza con `return () => clearInterval(timer)` (como el `yield` de `get_db`: prepara, funciona y limpia).
+- **`AddServiceForm.tsx`** (solo admin, `isAdmin`): JSON con `JSON.stringify`, validación del navegador (`type="url"`, `min`/`max`) además de la de Pydantic.
+- **Borrar** (solo admin): `window.confirm` antes de una acción destructiva; `.filter()` para quitar la tarjeta sin recargar.
+
+### 6d · Gráfica del historial
+- **Recharts** (`npm install recharts` dentro de `frontend/`).
+- **`ServiceHistory.tsx`**: pide las últimas 50 comprobaciones, calcula el **uptime** (% de comprobaciones correctas), da la vuelta a los datos (`[...checks].reverse()`, la API devuelve la más reciente primero) y dibuja una `LineChart`. Los **huecos en la línea son caídas** (`response_time_ms` es `null`).
+- Botón **History** por tarjeta, patrón **acordeón** (`openId`: solo una abierta a la vez).
+
+### Decisiones y por qué
+- **Proxy en lugar de configurar CORS** en la API: más simple y igual que en producción.
+- **Polling en lugar de WebSockets**: suficiente para un panel que se refresca cada 30 s; con tiempo real o mucho tráfico, WebSockets.
+- **Token en `localStorage`**: simple y suficiente para el proyecto. Contrapartida: si la web tuviera una vulnerabilidad XSS, un script podría leerlo; la alternativa más segura es una cookie `httpOnly`.
+- **La API se adapta a lo que necesita la pantalla** (`last_check` en el listado) en lugar de obligar al front a hacer muchas peticiones.
+- **Componentes base** para que el restyling de la fase 8 se haga en un solo sitio.
+
+### Experimento: API frente a `psql`
+Cadena: `Swagger / front / curl → API (reglas) → Postgres`; `psql` entra directo a Postgres.
+- Sin login: `GET /services` en Swagger → 401; `SELECT` en `psql` → datos.
+- Insertado por `psql` un servicio "Broken" con URL `hola`: la BD lo aceptó; la API, al leerlo, no pasaba la validación de `HttpUrl` → **500 en `GET /services` para todos** ("Could not load services"). Arreglado con `DELETE FROM services WHERE name = 'Broken';`.
+- Conclusión: las reglas (autenticación, autorización, validación) viven en la API; los datos deben entrar siempre por ella. `psql` = puerta trasera de administración.
+
+### Lecciones del paso 6
+- **Los comandos de npm, siempre dentro de `frontend/`.** Un `npm install` en la raíz creó otro `package.json` y `node_modules` con **una segunda copia de React** → pantalla en blanco y *Invalid hook call* en la consola. Arreglo: borrar esos archivos de la raíz, reinstalar dentro de `frontend/` y `npm run dev -- --force`.
+- `npm uninstall` quita una dependencia de un proyecto; para deshacer algo creado por error, se borran esos archivos (tras comprobarlos con `cat`).
+- `npm ls react`: una sola versión y `deduped` = bien.
+- **Vite cachea las dependencias** (`node_modules/.vite`). Si el front hace cosas raras tras instalar algo: `npm run dev -- --force` + Ctrl+Shift+R (= Ctrl+F5, recarga sin caché).
+- `--` separa las opciones de npm de las del programa que arranca.
+- Opciones largas con dos guiones (`--lts`), cortas con uno (`-v`).
+- **Pantalla en blanco en React = error de JavaScript** → F12 → Console, primera línea roja.
+- **F12 → Network**: ver las peticiones del front a la API (Headers, Payload, Response). **Application → Local storage**: ver el token.
+- Pantalla roja de Vite = el código no compila (p. ej. un import a un archivo que no existe).
+- Imports: `./` = misma carpeta, `../` = carpeta superior. Si VS Code marca un error que ya no existe: Ctrl+Shift+P → *TypeScript: Restart TS Server*.
+- En JSX, minúscula = elemento HTML (`<div>`), mayúscula = componente (`<Card>`).
+- ESLint no modifica el código (solo avisa); el formateador del mundo JS es Prettier.
+- Los colores del resaltado de sintaxis dependen del tema: guiarse por el texto, no por el color.
+- `git check-ignore -v <ruta>` y `git add --dry-run` para comprobar qué se subiría.
+- En el resumen de un commit, `insertions` y `deletions` son **líneas**, no archivos.
+- Aviso de npm de versión nueva: ignorarlo; npm se actualiza junto con Node.
+
+---
+
 ## Pendientes
 
 ### Traducir los comentarios del código al inglés
@@ -319,6 +401,9 @@ Para encontrar restos: Ctrl+Shift+F, activar `.*` (regex), buscar `[áéíóúñ
 
 ### Varios chats de Telegram
 Hecho en código (`TELEGRAM_CHAT_IDS=123,-100456`, `telegram_chat_id_list` en `Settings`, `try` dentro del bucle para que un chat que falle no corte los demás). Grupo: añadir el bot, mencionarlo (`/start@bot`), id negativo de `"chat"` en `getUpdates` (con el signo menos).
+
+### Criterio para el front (decidido el 3 dic)
+Primero funcional, después pulido. Mientras se construye: valores por defecto de Tailwind (ya son un sistema de diseño: escalas cerradas de espaciado, tipografía y color) y componentes base reutilizables (`Button`, `Card`, `Input`…) para que el restyling posterior se haga en un solo sitio. Los bugs visuales (p. ej. el fondo azul del autocompletado de Chrome) se arreglan en el momento; los gustos, en la fase 8 con bocetos en Figma.
 
 ### Ideas para después del paso 7
 - **Evitar falsas alarmas (falsos positivos).** El monitor no distingue entre "la web no responde" y "mi conexión ha fallado": en ambos casos guarda DOWN. Observado el 30 nov: WoW saltó 🔴 y al minuto ✅ (¿microcorte suyo o mío?). Pista: si la comprobación caída tiene `status_code` 5xx, el fallo es suyo; si tiene `status_code: null` con `ConnectError`/`ReadTimeout`, pudo ser cualquiera. Soluciones, de simple a completa:
@@ -341,10 +426,12 @@ Hecho en código (`TELEGRAM_CHAT_IDS=123,-100456`, `telegram_chat_id_list` en `S
 2. VS Code → File → Open Recent → `service-monitor [WSL: Ubuntu]`.
 3. `docker compose up -d db` y `docker compose ps` (esperar `healthy`).
 4. Si he trabajado en el portátil: `git pull`.
-5. `uv run fastapi dev src/service_monitor/main.py` en una terminal; comandos en otra.
+5. `uv run fastapi dev src/service_monitor/main.py` en una terminal (desde la raíz).
+6. `npm run dev` en otra terminal (desde `frontend/`) → http://localhost:5173.
+7. Una tercera terminal para comandos. Mirar siempre el prompt: npm dentro de `frontend/`; uv y git en la raíz.
 
 ### Al terminar
-1. Ctrl+C en la terminal del servidor.
+1. Ctrl+C en la terminal de la API y en la del front.
 2. `docker compose stop` (los datos siguen en el volumen).
 3. Opcional, para liberar RAM (jugar): cerrar Docker Desktop y `wsl --shutdown` en PowerShell.
 
@@ -511,7 +598,19 @@ git log --oneline              # historial
 uv run ruff format .
 uv run ruff check .
 uv run pytest
+cd frontend && npm run lint && cd ..   # si he tocado el front
 git status          # ¿sale algo que no debería? (.env, Zone.Identifier…)
+```
+
+### Front (desde `frontend/`)
+```bash
+npm install                # instalar dependencias según package-lock.json
+npm install <paquete>      # añadir una dependencia (¡dentro de frontend/!)
+npm uninstall <paquete>    # quitarla
+npm run dev                # servidor de desarrollo (Vite) → localhost:5173
+npm run dev -- --force     # lo mismo, reconstruyendo la caché de Vite
+npm run lint               # ESLint
+npm ls react               # comprobar que solo hay una copia de React
 ```
 
 ### Postgres
@@ -596,6 +695,19 @@ Para responder con mis palabras (2-3 frases) y corregir con Claude.
 
 ⚠️ La clave no es optimizar, es simplificar y evitar desincronizaciones (servicios que nadie vigila tras un reinicio).
 
+### Paso 3c (respondidas y corregidas, 30 nov)
+
+**1. ¿Por qué solo avisas cuando cambia el estado?**
+> Solo aviso cuando el estado cambia (UP→DOWN o DOWN→UP). Antes de cada comprobación miro el resultado anterior; si es igual, no envío nada. Así recibo un aviso cuando algo cae y otro cuando se recupera, en vez de uno por minuto mientras está caído.
+
+**2. ¿Dónde guardas el token de Telegram y por qué? ¿Qué hiciste cuando apareció en un log?**
+> En el `.env`, que está en `.gitignore` y no sale de mi máquina; la app lo lee vía `Settings`. Cuando apareció en un log lo revoqué y generé uno nuevo, porque un secreto expuesto se da por comprometido. Y ajusté los logs: httpx solo registra avisos y mis errores muestran el motivo sin la URL.
+
+⚠️ No fue "una condición": fueron dos medidas (nivel de log de httpx a WARNING + no incluir la URL en mis mensajes de error).
+
+**3. ¿Por qué las variables de Telegram son opcionales y las de Postgres obligatorias?**
+> Porque el monitor funciona sin Telegram pero no sin base de datos. Las de Postgres son obligatorias y la app no arranca si faltan (a propósito); las de Telegram son opcionales y, si no están, la alerta solo se registra en el log. Así quien clone el repo puede probarlo sin configurar nada extra.
+
 ### Paso 4 (respondidas y corregidas, 1 dic)
 
 **1. ¿Por qué los tests usan una base de datos distinta de la de desarrollo?**
@@ -626,20 +738,22 @@ Para responder con mis palabras (2-3 frases) y corregir con Claude.
 
 ⚠️ El 401 no es "la BD no te conoce": es que la API no puede identificarte a partir del token.
 
-### Paso 3c (respondidas y corregidas, 30 nov)
+### Paso 6 (respondidas y corregidas, 10 dic)
 
-**1. ¿Por qué solo avisas cuando cambia el estado?**
-> Solo aviso cuando el estado cambia (UP→DOWN o DOWN→UP). Antes de cada comprobación miro el resultado anterior; si es igual, no envío nada. Así recibo un aviso cuando algo cae y otro cuando se recupera, en vez de uno por minuto mientras está caído.
+**1. ¿Por qué ocultar los botones de admin en el front no basta?**
+> Porque el front solo oculta el botón: cualquiera puede enviar la petición directamente a la API, con `curl` o desde las DevTools, sin pasar por mi interfaz. La seguridad tiene que estar en el back: mi API comprueba el rol en cada petición y responde 403 si no eres admin, lo oculte el front o no.
 
-**2. ¿Dónde guardas el token de Telegram y por qué? ¿Qué hiciste cuando apareció en un log?**
-> En el `.env`, que está en `.gitignore` y no sale de mi máquina; la app lo lee vía `Settings`. Cuando apareció en un log lo revoqué y generé uno nuevo, porque un secreto expuesto se da por comprometido. Y ajusté los logs: httpx solo registra avisos y mis errores muestran el motivo sin la URL.
+**2. ¿Para qué sirve el proxy de Vite?**
+> El front y la API corren en puertos distintos y el navegador los trata como sitios diferentes: por seguridad (CORS) bloquea las peticiones entre ellos. El proxy de Vite reenvía lo que el front pide a `/api` hacia la API, así que para el navegador todo viene del mismo sitio. Además, es como funcionará en producción.
 
-⚠️ No fue "una condición": fueron dos medidas (nivel de log de httpx a WARNING + no incluir la URL en mis mensajes de error).
+⚠️ No basta con "hace de puente": hay que decir qué problema evita (CORS).
 
-**3. ¿Por qué las variables de Telegram son opcionales y las de Postgres obligatorias?**
-> Porque el monitor funciona sin Telegram pero no sin base de datos. Las de Postgres son obligatorias y la app no arranca si faltan (a propósito); las de Telegram son opcionales y, si no están, la alerta solo se registra en el log. Así quien clone el repo puede probarlo sin configurar nada extra.
+**3. ¿Qué diferencia hay entre Swagger y `psql`? ¿Qué pasó con "Broken"?**
+> Swagger es un cliente de la API: mis peticiones pasan por sus reglas (login, permisos, validación). `psql` habla directamente con la base de datos y se salta todas esas reglas. Metí por `psql` un servicio con la URL 'hola': la BD lo aceptó, pero cuando la API lo leyó no pasaba la validación y el listado de servicios dio error 500 para todos. Por eso los datos deben entrar siempre por la API.
+
+⚠️ Las reglas no son de Swagger (es solo una ventanilla), son de la API. Y la BD sí aceptó el dato: el problema vino al leerlo.
 
 ---
 
 ## Próximo paso
-**Paso 6 · Front mínimo**: React + TypeScript (Vite), Tailwind y Recharts. Login, lista de servicios con su estado y gráfica del historial de cada uno.
+**Paso 7 · Despliegue en DigitalOcean**: servidor en la nube, Docker en producción (API + front + Postgres), migraciones automáticas al arrancar, dominio y HTTPS. Resultado: una URL pública para el portfolio.
