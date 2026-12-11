@@ -11,8 +11,7 @@ from service_monitor.models import Role, User
 DbSession = Annotated[Session, Depends(get_db)]
 
 # Reads the "Authorization: Bearer <token>" header; tokenUrl tells Swagger where to log in
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
-
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSession) -> User:
     user_id = decode_access_token(token)
