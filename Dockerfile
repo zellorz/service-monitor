@@ -13,7 +13,9 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY README.md ./
 COPY src ./src
 RUN uv sync --locked --no-dev
+COPY alembic.ini ./
+COPY migrations ./migrations
 
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
-CMD ["fastapi", "run", "src/service_monitor/main.py", "--port", "8000"]
+CMD ["sh", "-c", "alembic upgrade head && fastapi run src/service_monitor/main.py --port 8000 --root-path /api"]
