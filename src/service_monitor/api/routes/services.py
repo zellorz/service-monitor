@@ -47,8 +47,8 @@ def list_services(db: DbSession, _: CurrentUser) -> list[ServiceWithStatus]:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_service(payload: ServiceCreate, db: DbSession, _: AdminUser) -> ServiceRead:
-    service = Service(**payload.model_dump(mode="json"))  # schema -> model
+def create_service(payload: ServiceCreate, db: DbSession, admin: AdminUser) -> ServiceRead:
+    service = Service(**payload.model_dump(mode="json"), owner_id=admin.id)  # schema -> model
     db.add(service)  # stage for insert
     db.commit()  # write to Postgres
     db.refresh(service)  # reload id and created_at

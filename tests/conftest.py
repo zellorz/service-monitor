@@ -4,6 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from service_monitor.models import User
+
 # Must run before the app is imported: env vars take priority over .env
 os.environ["POSTGRES_DB"] = "monitor_test"
 os.environ["SCHEDULER_ENABLED"] = "false"
@@ -36,6 +38,14 @@ def db():
     session.close()
     transaction.rollback()
     connection.close()
+
+
+@pytest.fixture
+def owner(db):
+    user = User(email="owner@example.com", hashed_password="not-a-real-hash")
+    db.add(user)
+    db.commit()
+    return user
 
 
 @pytest.fixture

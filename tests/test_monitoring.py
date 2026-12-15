@@ -42,8 +42,8 @@ def test_alerts_only_on_state_change(sent, previous, current, expected_alerts):
 
 
 @pytest.fixture
-def service(db):
-    service = Service(name="Example", url="https://example.com/")
+def service(db, owner):
+    service = Service(name="Example", url="https://example.com/", owner_id=owner.id)
     db.add(service)
     db.commit()
     return service
