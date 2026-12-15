@@ -1,3 +1,5 @@
+from service_monitor.core.config import settings
+
 USER = {"email": "new@example.com", "password": "password123"}
 
 
@@ -56,4 +58,21 @@ def test_regular_user_can_read_services(user_client):
 
 def test_regular_user_cannot_create_services(user_client):
     response = user_client.post("/services", json={"name": "Example", "url": "https://example.com"})
+    assert response.status_code == 403
+
+
+def test_register_rejects_too_long_password(client):
+    response = client.post(
+        "/auth/register",
+        json={"email": "long@example.com", "password": "a" * 129},
+    )
+    assert response.status_code == 422
+
+
+def test_register_returns_403_when_disabled(client, monkeypatch):
+    monkeypatch.setattr(settings, "registration_enabled", False)
+    response = client.post(
+        "/auth/register",
+        json={"email": "new@example.com", "password": "password123"},
+    )
     assert response.status_code == 403

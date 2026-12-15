@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_name: str = "Service Monitor"
     environment: str = "local"
     scheduler_enabled: bool = True
+    registration_enabled: bool = True
 
     telegram_bot_token: str | None = None
     telegram_chat_ids: str | None = None  # one or more comma-separated chat IDs

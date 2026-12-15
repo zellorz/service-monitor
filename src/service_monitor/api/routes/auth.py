@@ -5,6 +5,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 
 from service_monitor.api.deps import CurrentUser, DbSession
+from service_monitor.core.config import settings
 from service_monitor.core.security import create_access_token, hash_password, verify_password
 from service_monitor.models import User
 from service_monitor.schemas.user import Token, UserCreate, UserRead
@@ -14,6 +15,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 def register(payload: UserCreate, db: DbSession) -> UserRead:
+    if not settings.registration_enabled:
+        raise HTTPException(status_code=403, detail="Registration is disabled")
     if db.scalar(select(User).where(User.email == payload.email)) is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
     user = User(email=payload.email, hashed_password=hash_password(payload.password))
