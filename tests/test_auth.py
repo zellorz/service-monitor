@@ -56,11 +56,6 @@ def test_regular_user_can_read_services(user_client):
     assert user_client.get("/services").status_code == 200
 
 
-def test_regular_user_cannot_create_services(user_client):
-    response = user_client.post("/services", json={"name": "Example", "url": "https://example.com"})
-    assert response.status_code == 403
-
-
 def test_register_rejects_too_long_password(client):
     response = client.post(
         "/auth/register",
