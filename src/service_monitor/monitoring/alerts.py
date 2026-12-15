@@ -3,7 +3,7 @@ import logging
 import httpx
 
 from service_monitor.core.config import settings
-from service_monitor.models import Check, Service
+from service_monitor.models import Check, Role, Service
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,8 @@ def send_telegram(text: str) -> None:
 
 def notify_if_state_changed(service: Service, previous_is_up: bool | None, check: Check) -> None:
     """Send an alert only when the state changes (UP→DOWN or DOWN→UP)."""
+    if service.owner.role != Role.ADMIN:
+        return  # only the admin's services send alerts, for now
     if previous_is_up == check.is_up:
         return  # same state as before: nothing new to report
     if previous_is_up is None and check.is_up:

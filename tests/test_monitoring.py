@@ -2,7 +2,7 @@ import httpx
 import pytest
 import respx
 
-from service_monitor.models import Check, Service
+from service_monitor.models import Check, Role, Service, User
 from service_monitor.monitoring import alerts
 from service_monitor.monitoring.checker import run_check
 
@@ -30,7 +30,11 @@ def sent(monkeypatch):
     ],
 )
 def test_alerts_only_on_state_change(sent, previous, current, expected_alerts):
-    service = Service(name="Example", url="https://example.com/")
+    service = Service(
+        name="Example",
+        url="https://example.com/",
+        owner=User(email="admin@example.com", hashed_password="x", role=Role.ADMIN),
+    )
     check = Check(is_up=current, status_code=200 if current else 500, response_time_ms=100)
 
     alerts.notify_if_state_changed(service, previous, check)
@@ -38,12 +42,28 @@ def test_alerts_only_on_state_change(sent, previous, current, expected_alerts):
     assert len(sent) == expected_alerts
 
 
+def test_no_alert_for_non_admin_services(monkeypatch):
+    sent = []
+    monkeypatch.setattr(alerts, "send_telegram", sent.append)
+    service = Service(
+        name="Friend's site",
+        url="https://example.com/",
+        owner=User(email="friend@example.com", hashed_password="x", role=Role.USER),
+    )
+    check = Check(is_up=False, status_code=500)
+
+    alerts.notify_if_state_changed(service, previous_is_up=True, check=check)
+
+    assert sent == []
+
+
 # --- Integration tests: run_check with a fake HTTP server and the test database ---
 
 
 @pytest.fixture
-def service(db, owner):
-    service = Service(name="Example", url="https://example.com/", owner_id=owner.id)
+def service(db):
+    admin = User(email="admin-owner@example.com", hashed_password="x", role=Role.ADMIN)
+    service = Service(name="Example", url="https://example.com/", owner=admin)
     db.add(service)
     db.commit()
     return service
