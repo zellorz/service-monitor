@@ -32,6 +32,21 @@ export async function login(email: string, password: string): Promise<string> {
   return data.access_token
 }
 
+export async function register(email: string, password: string): Promise<void> {
+  // Unlike login, register takes JSON
+  const response = await fetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  })
+  if (response.ok) return
+  if (response.status === 409) throw new Error('That email is already registered')
+  if (response.status === 403) throw new Error('Sign-up is currently closed')
+  if (response.status === 422) {
+    throw new Error('Use a valid email and a password of 8 to 128 characters')
+  }
+  throw new Error(`Could not create the account (HTTP ${response.status})`)}
+
 export async function getMe(token: string): Promise<User> {
   const response = await fetch('/api/auth/me', {
     headers: { Authorization: `Bearer ${token}` },
