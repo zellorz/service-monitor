@@ -1,36 +1,42 @@
 import { useState } from 'react'
-import { createService, type Service } from './api'
+import { createService, updateService, type Service } from './api'
 import Button from './components/Button'
 import Card from './components/Card'
 
 type Props = {
   token: string
-  onCreated: (service: Service) => void
+  service?: Service // when given, the form edits it; otherwise it creates a new one
+  onSaved: (service: Service) => void
+  onCancel?: () => void
 }
 
 const inputClass =
   'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-emerald-500'
 
-export default function AddServiceForm({ token, onCreated }: Props) {
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('')
-  const [intervalMinutes, setIntervalMinutes] = useState(5)
+export default function ServiceForm({ token, service, onSaved, onCancel }: Props) {
+  const isEdit = service !== undefined
+
+  // Start with the service's values when editing, empty when creating
+  const [name, setName] = useState(service?.name ?? '')
+  const [url, setUrl] = useState(service?.url ?? '')
+  const [intervalMinutes, setIntervalMinutes] = useState(service?.interval_minutes ?? 5)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   async function handleSubmit() {
     setError(null)
     setSaving(true)
+    const data = { name, url, interval_minutes: intervalMinutes }
     try {
-      const service = await createService(token, {
-        name,
-        url,
-        interval_minutes: intervalMinutes,
-      })
-      onCreated(service)
-      setName('')
-      setUrl('')
-      setIntervalMinutes(5)
+      if (isEdit) {
+        const updated = await updateService(token, service.id, data)
+        onSaved({ ...service, ...updated }) // keep the last check we already had
+      } else {
+        onSaved(await createService(token, data))
+        setName('')
+        setUrl('')
+        setIntervalMinutes(5)
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong')
     } finally {
@@ -47,7 +53,7 @@ export default function AddServiceForm({ token, onCreated }: Props) {
         }}
         className="space-y-3"
       >
-        <h2 className="font-semibold">Add a service</h2>
+        <h2 className="font-semibold">{isEdit ? 'Edit service' : 'Add a service'}</h2>
         <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
           <input
             required
@@ -76,9 +82,16 @@ export default function AddServiceForm({ token, onCreated }: Props) {
           />
         </div>
         {error && <p className="text-sm text-red-400">{error}</p>}
-        <Button type="submit" disabled={saving}>
-          {saving ? 'Adding…' : 'Add service'}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving…' : isEdit ? 'Save' : 'Add service'}
+          </Button>
+          {onCancel && (
+            <Button type="button" variant="secondary" onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
+        </div>
       </form>
     </Card>
   )

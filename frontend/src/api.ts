@@ -45,7 +45,8 @@ export async function register(email: string, password: string): Promise<void> {
   if (response.status === 422) {
     throw new Error('Use a valid email and a password of 8 to 128 characters')
   }
-  throw new Error(`Could not create the account (HTTP ${response.status})`)}
+  throw new Error(`Could not create the account (HTTP ${response.status})`)
+}
 
 export async function getMe(token: string): Promise<User> {
   const response = await fetch('/api/auth/me', {
@@ -73,6 +74,7 @@ export type Service = {
   interval_minutes: number
   is_active: boolean
   created_at: string
+  owner_email: string
   last_check: Check | null
 }
 
@@ -86,9 +88,15 @@ export async function getServices(token: string): Promise<Service[]> {
   return response.json()
 }
 
+export type ServiceInput = {
+  name: string
+  url: string
+  interval_minutes: number
+}
+
 export async function createService(
   token: string,
-  data: { name: string; url: string; interval_minutes: number },
+  data: ServiceInput,
 ): Promise<Service> {
   const response = await fetch('/api/services', {
     method: 'POST',
@@ -105,6 +113,27 @@ export async function createService(
   }
   const created: Omit<Service, 'last_check'> = await response.json()
   return { ...created, last_check: null } // a brand-new service has no checks yet
+}
+
+export async function updateService(
+  token: string,
+  id: number,
+  data: ServiceInput,
+): Promise<Omit<Service, 'last_check'>> {
+  const response = await fetch(`/api/services/${id}`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  })
+  if (!response.ok) {
+    throw new Error(
+      response.status === 422 ? 'Check the name, URL and interval' : 'Could not update the service',
+    )
+  }
+  return response.json()
 }
 
 export async function deleteService(token: string, id: number): Promise<void> {
