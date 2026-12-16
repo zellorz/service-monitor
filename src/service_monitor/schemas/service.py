@@ -34,6 +34,7 @@ class ServiceRead(ServiceBase):
 
     id: int
     created_at: datetime
+    owner_email: str
 
 
 class ServiceWithStatus(ServiceRead):

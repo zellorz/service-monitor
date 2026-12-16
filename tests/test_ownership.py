@@ -51,3 +51,5 @@ def test_admin_sees_all_services(admin_client, other_service):
     names = [service["name"] for service in response.json()]
     assert "Not yours" in names
     assert admin_client.get(f"/services/{other_service.id}").status_code == 200
+    other = next(service for service in response.json() if service["name"] == "Not yours")
+    assert other["owner_email"] == "owner@example.com"

@@ -21,3 +21,7 @@ class Service(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     owner: Mapped["User"] = relationship()
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @property
+    def owner_email(self) -> str:
+        return self.owner.email
