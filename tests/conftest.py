@@ -4,8 +4,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from service_monitor.models import User
-
 # Must run before the app is imported: env vars take priority over .env
 os.environ["POSTGRES_DB"] = "monitor_test"
 os.environ["SCHEDULER_ENABLED"] = "false"
@@ -19,6 +17,10 @@ def create_tables():
     """Create all tables once per test run and drop them at the end."""
     import service_monitor.models  # noqa: F401
     from service_monitor.core.db import Base, engine
+
+    # Safety net: never drop tables outside the test database
+    if engine.url.database != "monitor_test":
+        raise RuntimeError(f"Refusing to run tests against database {engine.url.database!r}")
 
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
@@ -42,6 +44,8 @@ def db():
 
 @pytest.fixture
 def owner(db):
+    from service_monitor.models import User
+
     user = User(email="owner@example.com", hashed_password="not-a-real-hash")
     db.add(user)
     db.commit()
