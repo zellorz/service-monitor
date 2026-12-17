@@ -8,12 +8,14 @@ type Props = {
   service?: Service // when given, the form edits it; otherwise it creates a new one
   onSaved: (service: Service) => void
   onCancel?: () => void
+  minInterval?: number // lowest interval the user may choose
+
 }
 
 const inputClass =
   'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-emerald-500'
 
-export default function ServiceForm({ token, service, onSaved, onCancel }: Props) {
+export default function ServiceForm({ token, service, onSaved, onCancel, minInterval = 1 }: Props) {
   const isEdit = service !== undefined
 
   // Start with the service's values when editing, empty when creating
@@ -73,7 +75,7 @@ export default function ServiceForm({ token, service, onSaved, onCancel }: Props
           <input
             required
             type="number"
-            min={1}
+            min={minInterval}
             max={1440}
             title="Check interval in minutes"
             value={intervalMinutes}

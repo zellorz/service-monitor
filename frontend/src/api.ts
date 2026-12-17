@@ -7,6 +7,18 @@ export type User = {
 
 const TOKEN_KEY = 'service-monitor-token'
 
+// FastAPI sends errors as { detail: "..." }, or as a list for validation errors
+async function errorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const body = await response.json()
+    if (typeof body.detail === 'string') return body.detail
+    if (Array.isArray(body.detail) && body.detail[0]?.msg) return body.detail[0].msg
+  } catch {
+    // the response had no JSON body
+  }
+  return fallback
+}
+
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -107,9 +119,7 @@ export async function createService(
     body: JSON.stringify(data),
   })
   if (!response.ok) {
-    throw new Error(
-      response.status === 422 ? 'Check the name, URL and interval' : 'Could not create the service',
-    )
+    throw new Error(await errorMessage(response, 'Could not create the service'))
   }
   const created: Omit<Service, 'last_check'> = await response.json()
   return { ...created, last_check: null } // a brand-new service has no checks yet
@@ -129,9 +139,7 @@ export async function updateService(
     body: JSON.stringify(data),
   })
   if (!response.ok) {
-    throw new Error(
-      response.status === 422 ? 'Check the name, URL and interval' : 'Could not update the service',
-    )
+    throw new Error(await errorMessage(response, 'Could not update the service'))
   }
   return response.json()
 }

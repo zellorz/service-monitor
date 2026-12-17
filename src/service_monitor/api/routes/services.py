@@ -45,7 +45,8 @@ def check_user_interval(interval_minutes: int | None, user: User) -> None:
     minimum = settings.min_user_interval_minutes
     if interval_minutes is not None and user.role != Role.ADMIN and interval_minutes < minimum:
         raise HTTPException(
-            status_code=422, detail=f"The minimum check interval is {minimum} minutes"
+            status_code=422,
+            detail=f"Free accounts can't check more often than every {minimum} minutes",
         )
 
 
@@ -74,7 +75,7 @@ def create_service(payload: ServiceCreate, db: DbSession, user: CurrentUser) -> 
         if owned >= settings.max_services_per_user:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Service limit reached ({settings.max_services_per_user})",
+                detail=f"Free accounts can have up to {settings.max_services_per_user} services",
             )
     check_user_interval(payload.interval_minutes, user)
     service = Service(**payload.model_dump(mode="json"), owner_id=user.id)  # schema -> model

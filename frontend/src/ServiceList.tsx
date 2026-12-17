@@ -58,6 +58,7 @@ export default function ServiceList({ token, isAdmin }: Props) {
     <div className="space-y-4">
       <ServiceForm
         token={token}
+        minInterval={isAdmin ? 1 : 5}
         onSaved={(service) => setServices((current) => [...(current ?? []), service])}
       />
 
@@ -71,6 +72,7 @@ export default function ServiceList({ token, isAdmin }: Props) {
                 <ServiceForm
                   token={token}
                   service={service}
+                  minInterval={isAdmin ? 1 : 5}
                   onSaved={handleUpdated}
                   onCancel={() => setEditingId(null)}
                 />
