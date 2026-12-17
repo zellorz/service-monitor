@@ -5,6 +5,10 @@ export type User = {
   created_at: string
 }
 
+export type AdminUserRow = User & {
+  service_count: number
+}
+
 const TOKEN_KEY = 'service-monitor-token'
 
 // FastAPI sends errors as { detail: "..." }, or as a list for validation errors
@@ -162,4 +166,24 @@ export async function getChecks(token: string, serviceId: number, limit = 50): P
     throw new Error('Could not load the check history')
   }
   return response.json()
+}
+
+export async function getUsers(token: string): Promise<AdminUserRow[]> {
+  const response = await fetch('/api/users', {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, 'Could not load users'))
+  }
+  return response.json()
+}
+
+export async function deleteUser(token: string, id: number): Promise<void> {
+  const response = await fetch(`/api/users/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, 'Could not delete the user'))
+  }
 }

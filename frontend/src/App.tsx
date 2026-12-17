@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
 import LoginForm from './LoginForm'
 import ServiceList from './ServiceList'
+import UserList from './UserList'
 import { getMe, getStoredToken, storeToken, type User } from './api'
+
+type View = 'services' | 'users'
 
 export default function App() {
   const [token, setToken] = useState<string | null>(getStoredToken)
   const [user, setUser] = useState<User | null>(null)
+  const [view, setView] = useState<View>('services')
 
   useEffect(() => {
     if (!token) return
@@ -26,6 +30,7 @@ export default function App() {
     storeToken(null)
     setToken(null)
     setUser(null)
+    setView('services')
   }
 
   if (!token) {
@@ -35,6 +40,8 @@ export default function App() {
       </main>
     )
   }
+
+  const isAdmin = user?.role === 'admin'
 
   return (
     <main className="min-h-screen bg-slate-950 p-6 text-slate-100">
@@ -52,7 +59,29 @@ export default function App() {
           </button>
         </header>
 
-        <ServiceList token={token} isAdmin={user?.role === 'admin'} />
+        {isAdmin && (
+          <nav className="flex gap-2 border-b border-slate-800">
+            {(['services', 'users'] as const).map((item) => (
+              <button
+                key={item}
+                onClick={() => setView(item)}
+                className={`-mb-px border-b-2 px-4 py-2 text-sm capitalize transition ${
+                  view === item
+                    ? 'border-emerald-500 text-slate-100'
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {item}
+              </button>
+            ))}
+          </nav>
+        )}
+
+        {isAdmin && view === 'users' && user ? (
+          <UserList token={token} currentUserId={user.id} />
+        ) : (
+          <ServiceList token={token} isAdmin={isAdmin} />
+        )}
       </div>
     </main>
   )
