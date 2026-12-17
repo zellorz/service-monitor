@@ -42,11 +42,12 @@ export default function LoginForm({ onLogin }: Props) {
 
   return (
     <form
+      key={mode}
       onSubmit={(event) => {
         event.preventDefault() // stop the browser from reloading the page
         void handleSubmit()
       }}
-      className="w-full max-w-sm space-y-5 rounded-2xl border border-slate-800 bg-slate-900/60 p-8 shadow-xl"
+      className="animate-flip-in motion-reduce:animate-none w-full max-w-sm space-y-5 rounded-2xl border border-slate-800 bg-slate-900/60 p-8 shadow-xl"
     >
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Service Monitor</h1>
