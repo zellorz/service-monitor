@@ -1,10 +1,17 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, HttpUrl
 
 from service_monitor.core.url_safety import is_public_host
 from service_monitor.schemas.check import CheckRead
+
+
+def add_default_scheme(value: object) -> object:
+    """Accept "example.com" as shorthand for "https://example.com"."""
+    if isinstance(value, str) and "://" not in value:
+        return f"https://{value.strip()}"
+    return value
 
 
 def check_public_url(url: HttpUrl) -> HttpUrl:
@@ -13,7 +20,9 @@ def check_public_url(url: HttpUrl) -> HttpUrl:
     return url
 
 
-PublicHttpUrl = Annotated[HttpUrl, AfterValidator(check_public_url)]
+PublicHttpUrl = Annotated[
+    HttpUrl, BeforeValidator(add_default_scheme), AfterValidator(check_public_url)
+]
 
 
 class ServiceBase(BaseModel):

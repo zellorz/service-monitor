@@ -52,3 +52,10 @@ def test_list_services_includes_last_check(admin_client):
     body = admin_client.get("/services").json()
 
     assert body[0]["last_check"] is None  # never checked yet
+
+
+def test_url_without_scheme_defaults_to_https(admin_client):
+    response = admin_client.post("/services", json={"name": "Short", "url": "example.com"})
+
+    assert response.status_code == 201
+    assert response.json()["url"] == "https://example.com/"

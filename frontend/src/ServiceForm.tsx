@@ -66,8 +66,9 @@ export default function ServiceForm({ token, service, onSaved, onCancel, minInte
           />
           <input
             required
-            type="url"
-            placeholder="https://example.com"
+            type="text"
+            inputMode="url"
+            placeholder="example.com"
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             className={inputClass}
