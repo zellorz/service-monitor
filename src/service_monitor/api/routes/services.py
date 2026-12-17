@@ -1,10 +1,11 @@
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from service_monitor.api.deps import CurrentUser, DbSession
+from service_monitor.core.config import settings
 from service_monitor.models import Check, Role, Service, User
 from service_monitor.monitoring.checker import run_check
 from service_monitor.schemas.check import CheckRead
@@ -39,6 +40,15 @@ def get_last_check(db: Session, service_id: int) -> Check | None:
     )
 
 
+def check_user_interval(interval_minutes: int | None, user: User) -> None:
+    """Regular users cannot check more often than the configured minimum."""
+    minimum = settings.min_user_interval_minutes
+    if interval_minutes is not None and user.role != Role.ADMIN and interval_minutes < minimum:
+        raise HTTPException(
+            status_code=422, detail=f"The minimum check interval is {minimum} minutes"
+        )
+
+
 @router.get("")
 def list_services(db: DbSession, user: CurrentUser) -> list[ServiceWithStatus]:
     """Admins see every service; other users see only their own."""
@@ -57,6 +67,16 @@ def list_services(db: DbSession, user: CurrentUser) -> list[ServiceWithStatus]:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_service(payload: ServiceCreate, db: DbSession, user: CurrentUser) -> ServiceRead:
+    if user.role != Role.ADMIN:
+        owned = db.scalar(
+            select(func.count()).select_from(Service).where(Service.owner_id == user.id)
+        )
+        if owned >= settings.max_services_per_user:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Service limit reached ({settings.max_services_per_user})",
+            )
+    check_user_interval(payload.interval_minutes, user)
     service = Service(**payload.model_dump(mode="json"), owner_id=user.id)  # schema -> model
     db.add(service)  # stage for insert
     db.commit()  # write to Postgres
@@ -74,6 +94,7 @@ def update_service(
     service_id: int, payload: ServiceUpdate, db: DbSession, user: CurrentUser
 ) -> ServiceRead:
     service = get_service_or_404(db, service_id, user)
+    check_user_interval(payload.interval_minutes, user)
     changes = payload.model_dump(mode="json", exclude_unset=True)  # only fields sent by the client
     for field, value in changes.items():
         setattr(service, field, value)

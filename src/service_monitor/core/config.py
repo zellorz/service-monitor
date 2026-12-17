@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     environment: str = "local"
     scheduler_enabled: bool = True
     registration_enabled: bool = True
+    max_services_per_user: int = 10
+    min_user_interval_minutes: int = 5
 
     telegram_bot_token: str | None = None
     telegram_chat_ids: str | None = None  # one or more comma-separated chat IDs
