@@ -54,8 +54,9 @@ flowchart TB
 | 4 | Tests y CI (GitHub Actions) | ✅ Hecho |
 | 5 | Autenticación JWT con roles | ✅ Hecho |
 | 6 | Front mínimo (React + TS + Tailwind + Recharts) | ✅ Hecho |
-| 7 | Despliegue (DigitalOcean) | ⏳ |
-| 8 | Pulido visual: bocetos rápidos en Figma y adaptación del front | ⏳ (cuando todo el sistema esté montado) |
+| 7 | Despliegue (DigitalOcean) + dominio y HTTPS | ✅ Hecho → https://monitor.gerardtorr.es |
+| 8 | Culminación: registro público, cada usuario con sus servicios, límites, panel de admin | ✅ Hecho (15–17 dic) |
+| 9 | Pulido visual: bocetos rápidos en Figma y adaptación del front (identidad propia, compartida con mi web) | ⏳ |
 | Extra | Redis, AWS | opcional |
 
 ## Método de trabajo (desde el paso 2)
@@ -65,6 +66,45 @@ flowchart TB
 3. Al cerrar cada paso: tres preguntas tipo entrevista, respondidas con mis palabras y corregidas. Van a la sección "Preguntas de entrevista" de este log.
 
 Objetivo: poder explicar el proyecto en una entrevista (el porqué), aunque no sepa escribir de memoria cada línea (el cómo).
+
+---
+
+## Fundamentos (para repasar a menudo)
+
+### Qué es una API
+Una **API** es la ventanilla de un programa: un conjunto de puertas (endpoints) con reglas fijas sobre qué se puede pedir y qué se recibe. Mi API es la única forma de tocar los datos: cada petición pasa por sus controles (¿quién eres? → JWT; ¿puedes hacerlo? → rol; ¿los datos son válidos? → Pydantic) antes de llegar a la base de datos.
+
+- **Cliente**: quien pide (el navegador con el front, Swagger, `curl`, el móvil…).
+- **Servidor**: quien responde (mi API). No sabe ni le importa qué cliente le habla: solo ve peticiones HTTP.
+- **Petición HTTP** = método (`GET` leer, `POST` crear, `PATCH` modificar, `DELETE` borrar) + ruta (`/services/3`) + cabeceras (p. ej. el token) + cuerpo opcional (JSON).
+- **Respuesta HTTP** = código de estado (200 bien, 201 creado, 401/403/404/422 culpa del cliente, 500/503 culpa del servidor) + cuerpo (JSON).
+
+### Las tres capas
+| Capa | Qué es en mi proyecto | Dónde corre |
+|---|---|---|
+| Presentación (front) | React: pinta datos y recoge clics | En el **navegador** del usuario |
+| Lógica (back) | FastAPI: reglas, permisos, validación, el vigilante | En el **servidor** |
+| Datos | PostgreSQL: guarda todo | En el **servidor**, sin acceso desde fuera |
+
+El front **no es de fiar** (el usuario controla su navegador); toda la seguridad vive en el back.
+
+### El viaje de una petición (en producción)
+Alguien abre https://monitor.gerardtorr.es:
+
+| # | Quién | Qué hace |
+|---|---|---|
+| 1 | **DNS** | Traduce `monitor.gerardtorr.es` → `134.209.242.248` (la IP del droplet). No es una redirección: es una consulta a la "guía telefónica" de internet. |
+| 2 | **Caddy** (puerto 443) | Establece la conexión cifrada con su certificado de Let's Encrypt (el candado). Si llega por HTTP (80), redirige a HTTPS. |
+| 3 | **Caddy** → archivos | `GET /` no empieza por `/api`: Caddy sirve `index.html` y el JavaScript compilado del front (archivos estáticos, sin Python). |
+| 4 | **Navegador** | Ejecuta React. El front lee el token del `localStorage` y pide los datos: `GET /api/services` con la cabecera `Authorization: Bearer <token>`. |
+| 5 | **Caddy** → API | Ve `/api`, le quita el prefijo y reenvía `GET /services` al contenedor `api:8000` por la red interna de Docker. |
+| 6 | **FastAPI** | Comprueba el token (401 si no vale), consulta la base de datos con SQLAlchemy y valida/serializa el resultado con Pydantic. |
+| 7 | **PostgreSQL** | Devuelve las filas (servicios + su último check). |
+| 8 | Vuelta | FastAPI responde JSON → Caddy → navegador → React lo pinta como tarjetas. Cada 30 s, el front repite los pasos 4–8 (polling). |
+
+En paralelo y sin que nadie pida nada, **el vigilante** (dentro del proceso de la API) se despierta cada minuto, comprueba los servicios que tocan, guarda el resultado y avisa por Telegram si cambia el estado.
+
+En local es lo mismo, cambiando piezas: no hay DNS ni HTTPS, y el papel de Caddy lo hace el **proxy de Vite** (`localhost:5173/api` → `localhost:8000`).
 
 ---
 
@@ -392,20 +432,200 @@ Cadena: `Swagger / front / curl → API (reglas) → Postgres`; `psql` entra dir
 
 ---
 
+## Paso 7 · Despliegue (10–14 dic 2026)
+
+### Lo esencial
+Llevar el proyecto de mi PC a un servidor en internet, encendido 24/7, con una URL propia y HTTPS. La promesa del día 1 se cumple: en el servidor basta con `git clone` + `.env` + `docker compose up`.
+
+**El código viaja por Git; los secretos, no.** El `.env` se crea a mano en el servidor, con secretos nuevos.
+
+### 7a · Configuración de producción (en el repo)
+- **Build del front:** `npm run build` compila React a archivos estáticos (`dist/`): HTML, JS y CSS que cualquier servidor web puede servir. En producción no hay Vite ni Node corriendo.
+- **Caddy** (`frontend/Caddyfile`): servidor web + *reverse proxy*. Sirve el front, reenvía `/api/*` a la API (quitando el prefijo) y consigue el certificado HTTPS solo. Si una ruta no es un archivo, devuelve `index.html` (las rutas de una SPA las resuelve React).
+- **Dockerfile multi-stage del front:** etapa 1 con Node (compila), etapa 2 con Caddy (solo copia `dist/`). La imagen final no lleva Node ni `node_modules`: más pequeña y con menos superficie de ataque.
+- **Migraciones automáticas:** el contenedor de la API ejecuta `alembic upgrade head` antes de arrancar.
+- **`--root-path /api`:** la API sabe que, vista desde fuera, vive bajo `/api` (si no, Swagger buscaba `/openapi.json` en el sitio equivocado).
+- **`compose.prod.yaml`:** solo `web` (Caddy) publica puertos (80/443); `api` y `db` solo son accesibles dentro de la red de Docker. `restart: unless-stopped` para que vuelvan solos si el servidor se reinicia.
+- Probado primero en local: `docker compose -f compose.prod.yaml up --build` → http://localhost.
+
+### 7b · El servidor
+- **DigitalOcean**, droplet `service-monitor`: Frankfurt, Ubuntu 24.04, Basic 1 vCPU / 1 GB / 25 GB, 6 $/mes. IP `134.209.242.248`.
+- **Acceso por clave SSH** (`ed25519`, con passphrase): la clave privada no sale nunca de mi PC; al servidor solo se le da la pública (`.pub`).
+- Preparación: `apt update && apt upgrade`, **swap de 2 GB** (memoria de emergencia en disco: con 1 GB de RAM, compilar el front podía quedarse sin memoria), Docker + Compose, **firewall `ufw`** permitiendo solo SSH, 80 y 443.
+- Errores de la cuenta: me registré por error en UpCloud (anuncio de Google) → pedida la baja. DigitalOcean hizo una preautorización de ~11 $ en la tarjeta (devuelta). Sin recarga automática. Apagar un droplet **no** deja de cobrar: hay que destruirlo.
+
+### 7c · Desplegar
+- `git clone` en el servidor, `.env` nuevo con `openssl rand -hex 16` (Postgres) y `openssl rand -hex 32` (JWT), `nano .env` (Ctrl+O, Enter, Ctrl+X).
+- `export COMPOSE_FILE=compose.prod.yaml` en `~/.bashrc`: en el servidor, `docker compose` usa el de producción por defecto (comprobar con `echo $COMPOSE_FILE`).
+- `docker compose up -d --build`; registro del admin por Swagger y `UPDATE` con `psql` (la BD del servidor es independiente de la local).
+- **Dos relojes:** en mi `.env` local, `SCHEDULER_ENABLED=false`, para no recibir las alertas por duplicado. El que vigila es el servidor.
+- Prueba de la cadena de alertas: servicio `Alert test` con `https://httpbin.org/status/503` (🔴), `PATCH` a `/status/200` (✅) y borrarlo.
+- **Bug encontrado:** el botón Authorize de Swagger daba *405 Method Not Allowed*. `tokenUrl="/auth/login"` es absoluta → Swagger hacía `POST /auth/login` sin `/api` → Caddy lo trataba como un archivo del front → un servidor de archivos no acepta `POST`. Arreglo: `tokenUrl="auth/login"` (relativa). En local no se veía porque allí no hay prefijo. Lección: **producción tiene diferencias con local que solo aparecen al desplegar.**
+
+### 7d · Dominio y HTTPS
+- Dominio **gerardtorr.es** en DonDominio (8,41 €/año con IVA; renovar antes de **dic 2027**). Registrador independiente a propósito: la raíz será mi web personal y los subdominios, mis proyectos.
+- **DNS:** registro `A` `monitor` → `134.209.242.248`. Comprobación: `nslookup monitor.gerardtorr.es 1.1.1.1` (preguntando a un DNS público para saltarse la caché negativa del PC). Un `.es` recién comprado tardó ~1 h en activarse. Parking de DonDominio desactivado.
+- `SITE_ADDRESS=monitor.gerardtorr.es` en el `.env` del servidor + `docker compose up -d` → Caddy pidió el certificado a Let's Encrypt solo. Resultado: **https://monitor.gerardtorr.es** ✅
+
+### Actualizar el servidor (despliegue manual)
+```
+PC: commit + push → GitHub → servidor: git pull + docker compose up -d --build
+```
+- `--build` es imprescindible (si no, siguen las imágenes viejas).
+- Las migraciones se aplican solas al arrancar la API; los datos siguen en el volumen.
+- **Nunca editar código en el servidor**: todo entra por Git.
+
+### Decisiones y por qué
+| Decisión | Por qué |
+|---|---|
+| VPS (droplet) con Docker Compose, no Kubernetes ni servicios gestionados | Barato (6 $/mes), entiendo cada pieza y es el mismo compose que en local. Kubernetes es para muchos servidores; queda como curiosidad. |
+| Caddy como única puerta | Un solo contenedor expuesto, HTTPS automático, y el front y la API en el mismo origen (sin CORS). |
+| Secretos nuevos en producción | Si se filtra el `.env` de casa, el servidor sigue a salvo. |
+| Registrador independiente (no Wix) | El dominio no queda atado a un proveedor: raíz para la web, subdominios para proyectos. Mi web personal podrá vivir en el mismo droplet. |
+
+### Lecciones del paso 7
+- **Mirar el prompt antes de escribir:** `usuario@máquina:carpeta`. `zellorz@DESKTOP…` = mi PC; `root@service-monitor` = el servidor. Al conectar por SSH se entra en `~`, no en el proyecto: `cd ~/service-monitor`. (Hice un `git pull` en el PC creyendo que estaba en el servidor.)
+- Si se corta la conexión SSH por inactividad: `ServerAliveInterval 60` en `~/.ssh/config`.
+- `echo ... >> archivo` y `source` no muestran nada si van bien.
+- `docker compose logs -f web`: logs en directo (Ctrl+C para salir).
+- **F12 → Network** solo registra mientras está abierta.
+- **La CI pilla lo que olvido:** falló `ruff format --check` por una línea en blanco. Antes de cada commit, los tres: `ruff format && ruff check && pytest`.
+- Para los tests hace falta la BD (`docker compose up -d db`), no el servidor de FastAPI (`TestClient` ejecuta la app dentro de pytest).
+- Avisos al entrar al servidor: `do-release-upgrade` → ignorarlo (cambiar de versión de Ubuntu puede romper cosas; la 24.04 es LTS). El aviso de cloud-init sobre `admin_pass` no me afecta (droplet con clave SSH).
+- **Descargas duplicadas:** si ya hay un archivo con el mismo nombre, el navegador guarda `archivo (1).md`. Borrar de Descargas lo ya copiado. Comprobar con `ls -lt ~/Downloads | grep -i nombre`.
+- **¿Qué ha cambiado de verdad?** `git diff --stat`. Si VS Code muestra algo que no cuadra con el disco: cerrar la pestaña o Ctrl+Shift+P → *Developer: Reload Window*.
+- El token del login se guarda por dominio: al cambiar de la IP al dominio hubo que volver a iniciar sesión.
+- Un check por minuto no "gasta" el servidor (precio fijo; CPU y red mínimas); lo único que crece es la tabla `checks` → idea de retención. Por cortesía, no dejar servicios públicos gratuitos (httpbin) comprobándose sin motivo.
+
+---
+
+## Paso 8 · Un servicio útil de verdad (15–17 dic 2026)
+
+### Lo esencial
+De "mis webs con usuarios de solo lectura" a **cualquiera puede registrarse y vigilar sus propias webs**, con el admin supervisando la plataforma. Tests: de 26 a 53.
+
+### 8a · Proteger el registro
+- `password: Field(min_length=8, max_length=128)`: Argon2 es lento a propósito, así que hashear contraseñas enormes podría saturar la CPU. Pydantic la rechaza (422) **antes** de llegar a Argon2: validar en la entrada.
+- **Interruptor** (*feature flag*) `REGISTRATION_ENABLED` en `Settings` → `403 "Registration is disabled"`. Cambiarlo en el servidor: editar `.env` + `docker compose up -d` (el `.env` solo se lee al arrancar).
+- Bug: el `if` del interruptor quedó **sin sangría**, fuera de la función → se ejecutaba una sola vez al importar el archivo. El test lo pilló (201 en vez de 403). En Python, la sangría decide a qué bloque pertenece cada línea.
+
+### 8b · Servicios por usuario (*multi-tenancy*)
+- `owner_id` en `Service`: clave foránea a `users.id`, `ondelete="CASCADE"`, `index=True`. Relación **uno a muchos** (un usuario, muchos servicios), igual que servicio → checks.
+- **Migración con datos existentes**, en tres pasos: columna opcional → `UPDATE` que asigna los servicios existentes al primer admin → columna obligatoria. Si se crea obligatoria directamente, Postgres se niega (hay filas sin valor). `alembic check` confirma que modelos y BD coinciden.
+- **Permisos:** una sola función, `get_service_or_404(db, id, user)`, decide "existe **y** es tuyo (o eres admin)". La usan los cinco endpoints de un servicio concreto. El listado filtra con `.where(Service.owner_id == user.id)` si no eres admin. Crear servicios: cualquier usuario.
+- **404 y no 403 para lo ajeno**: un 403 confirmaría que ese id existe. El fallo que evita se llama **IDOR** / *Broken Object Level Authorization*, el n.º 1 de OWASP para APIs.
+- Tests: `test_ownership.py`, con un `parametrize` que prueba el 404 en los cinco endpoints.
+
+### 8c · El front para todos + alertas
+- **Alertas solo de los servicios del admin** (`relationship` `service.owner` en el modelo; en `notify_if_state_changed`, `if service.owner.role != Role.ADMIN: return`). Si no, la caída de la web de un amigo me avisaría a mí. Alertas por usuario: idea.
+- `owner_email` (una `@property` en el modelo, leída por Pydantic con `from_attributes`) → el admin ve el dueño de cada servicio.
+- **Registro en el front:** un solo formulario con dos modos (`mode`), registro = `register` + `login` automático. Cada código de la API → un mensaje claro (409, 403, 422). `autoComplete="new-password"` / `"current-password"`; limpiar campos al cambiar de modo.
+- **Animación del cambio login ↔ registro:** `@keyframes` en `@theme` (Tailwind v4) + `key={mode}` (cambiar la `key` hace que React vuelva a crear el elemento y la animación se reproduzca). `motion-reduce:animate-none`. Es una prueba; se revisa en el pulido.
+- **Cualquier usuario añade, edita y borra lo suyo.** `AddServiceForm` → `ServiceForm` (`git mv`): un componente, dos usos (si recibe `service`, edita; si no, crea). Botón **Edit**.
+- Los mensajes de error de la API llegan al usuario (`errorMessage`): FastAPI envía `{"detail": "texto"}` o, si valida Pydantic, una lista con `msg`.
+- URL sin `https://` → se añade sola (`BeforeValidator` en el schema, en el back, para que valga para cualquier cliente). Input `type="text"` + `inputMode="url"` (teclado de URLs en el móvil).
+
+### 8c.4 · Límites y SSRF
+| Protección | Dónde | Qué evita |
+|---|---|---|
+| Máx. 10 servicios por usuario (`403`, "Free accounts can have up to 10 services") | endpoint `create_service` (`func.count`) | Que una cuenta use mi servidor para lanzar miles de peticiones |
+| Intervalo mínimo de 5 min para no admins (`422`) | `check_user_interval` en crear y editar + `min` en el input | Lo mismo, multiplicado por la frecuencia |
+| Rechazar URLs internas: `localhost`, IPs privadas/reservadas (`169.254.169.254`, metadatos de la nube), nombres sin punto (`db`, `api`) | tipo `PublicHttpUrl` (`AfterValidator`) + `core/url_safety.py` con `ipaddress.is_global` | **SSRF**: usar mi servidor para explorar su red interna. Vale también para el admin |
+
+**Lo que no cubre:** un dominio público que resuelva a una IP interna (habría que comprobar la IP resuelta en cada check), ni alguien que cree muchas cuentas para saltarse el límite por cuenta (eso lo frenan *rate limiting*, CAPTCHA o verificación por email). Saber explicar qué **no** cubre una defensa también cuenta.
+
+### 8d · Panel de admin
+- `GET /users` (solo admin): usuarios con su número de servicios, en **una consulta** (`outerjoin` + `group_by` + `func.count`: la BD cuenta, no Python). `UserAdminRead` hereda de `UserRead` (nunca el hash).
+- `DELETE /users/{id}`: borra al usuario y, por `ON DELETE CASCADE`, sus servicios y checks. No puedes borrarte a ti mismo (400).
+- Front: pestañas **Services | Users** solo para el admin (navegación con un estado `view`, sin router), tabla de usuarios, `confirm` que dice cuántos servicios se borrarán.
+
+### Incidente: los tests vaciaban mi base de datos local (16 dic)
+- **Síntoma:** el registro desde el front daba siempre "Could not create the account". Network (F12): **500**.
+- **Diagnóstico:** el log de `fastapi dev` decía `relation "services" does not exist`. Con `\dt`: solo quedaba `alembic_version`. Eso señala a `Base.metadata.drop_all()` (borra justo las tablas de los modelos), que solo usan los tests.
+- **Causa:** en `conftest.py` añadí `from service_monitor.models import User` **encima** de las líneas que cambian `POSTGRES_DB` a `monitor_test`. Importar los modelos carga la configuración y crea la conexión **en ese momento**, así que los tests se conectaron a `monitor` (desarrollo), y al terminar, `drop_all` la vació. Había un comentario avisando ("Must run before the app is imported"), pero un comentario no impide nada. En la CI no se veía porque allí `POSTGRES_DB` ya viene del entorno.
+- **Arreglo:** import dentro del fixture + **seguro**: `create_tables` se niega a ejecutarse si la BD no es `monitor_test`. Recuperar la BD local: `alembic stamp base` + `alembic upgrade head` (un `upgrade` normal no hacía nada: Alembic creía estar al día).
+- **Lección:** una regla importante que depende de que nadie se equivoque acabará fallando → convertir suposiciones en **comprobaciones**. Y **capas**: aunque falló la de los tests, producción estaba a salvo (los tests no corren en el servidor, la BD no está expuesta, otra contraseña). La última capa son los **backups**.
+
+### Decisiones y por qué
+| Decisión | Por qué |
+|---|---|
+| 404 para servicios ajenos | No revelar qué ids existen (IDOR) |
+| Una sola función de permisos | La regla vive en un sitio; imposible olvidarla en un endpoint |
+| Validar en el back, reflejar en el front | El front es comodidad (avisa antes); el back es la seguridad (nadie se lo salta) |
+| Alertas solo del admin | Simple; las de usuarios requieren destinos por usuario (idea) |
+| Backups manuales con `pg_dump` en vez de los de DigitalOcean (1,20 $/mes) | Los datos aún no valen ese gasto; copia antes de cada migración |
+| Admin con cuotas ilimitadas, pero sin URLs internas | El admin es de confianza; la red interna no la necesita nadie |
+
+### Lecciones del paso 8
+- **Leer un traceback:** ir a las últimas líneas (el error real) y a la primera que apunte a mi código. El resto son tripas de librerías.
+- **Antes de desplegar, `git status` limpio.** Un `git add frontend/src` dejó fuera los cambios del back: en local funcionaba (los archivos estaban), en producción no (no se habían subido). Mejor nombrar los archivos concretos en `git add`.
+- `ruff check --fix` es seguro: solo aplica arreglos marcados como seguros (`[*]`). Orden de imports: estándar, terceros, míos.
+- `git mv` renombra conservando el historial, pero **no actualiza los imports**: buscar después con `grep`. Renombrar desde el explorador de VS Code (F2) sí ofrece actualizarlos.
+- `git restore archivo` deshace cambios no commiteados (sin vuelta atrás).
+- Las contraseñas no se pueden ver ni recuperar: solo está el hash (Argon2, de un solo sentido). Se **reponen** con un hash nuevo.
+- Los bots encuentran cualquier web: recorren internet y vigilan los registros públicos de certificados (*Certificate Transparency*, crt.sh). Casi todos buscan fallos genéricos (WordPress, `.env` expuestos).
+- VS Code en WSL: algunas extensiones hay que instalarlas **en WSL** ("Install in WSL: Ubuntu"). Tailwind CSS IntelliSense + `"files.associations": {"*.css": "tailwindcss"}`.
+- Comillas invertidas en JS/TS (`` `texto ${variable}` ``) = las f-strings de Python.
+
+---
+
+## Fontanería en una frase
+Para saber qué hace cada pieza sin entrar en el cómo:
+- **pytest:** descubre los tests por convención de nombres (`test_*.py`, funciones `test_*`); los fixtures son piezas de preparación reutilizables que pytest inyecta según el nombre del parámetro, y los comunes van en `conftest.py`, que se carga solo.
+- **SQLAlchemy (ORM):** trabajo con objetos de Python en lugar de escribir SQL; cada modelo es una tabla.
+- **`relationship`:** atajo en Python sobre una clave foránea (`service.owner` devuelve el usuario entero); no cambia la BD.
+- **Alembic:** lleva los cambios de estructura de la BD de una versión a la siguiente sin perder datos, como capítulos en orden; `upgrade head` aplica los que falten.
+- **Pydantic:** valida y convierte los datos que entran y salen de la API; si no cumplen, 422 automático.
+- **JSON:** el formato de texto estándar con el que se intercambian datos los programas por HTTP (mi front y mi API). Entre la API y la BD se habla SQL.
+- **Docker / imagen:** una imagen es una foto del código en un momento; sin `--build`, el contenedor sigue usando la foto vieja.
+- **Caddy:** la única puerta de entrada; sirve el front, reenvía `/api` a la API y se encarga solo del HTTPS.
+- **`useState` / `useEffect`:** el estado es la memoria de un componente (si cambia, React repinta); el efecto es lo que se hace al aparecer (cargar datos, arrancar el polling).
+- **`key` en React:** cómo identifica React cada elemento; si cambia, lo trata como nuevo.
+
+---
+
 ## Pendientes
 
-### Traducir los comentarios del código al inglés
-Decisión (30 nov): todo el código en inglés (comentarios, docstrings, variables, logs, commits); el devlog sigue en castellano. Pendiente de hacer con Claude Code. Commit al terminar: `refactor: translate code comments to English`.
+### Traducir los comentarios del código al inglés ✅
+Decisión (30 nov): todo el código en inglés (comentarios, docstrings, variables, logs, commits); el devlog sigue en castellano. Hecho con Claude Code; los dos últimos restos (comentarios del `Dockerfile`) se tradujeron a mano el 14 dic.
 
-Para encontrar restos: Ctrl+Shift+F, activar `.*` (regex), buscar `[áéíóúñ¿¡]`, excluir `docs, migrations/versions`.
+Para encontrar restos: Ctrl+Shift+F, activar `.*` (regex), buscar `[áéíóúñ¿¡]`, excluir `docs, migrations/versions`. O en la terminal: `grep -rnI -E "[áéíóúñ¿¡]" src tests frontend/src Dockerfile`.
 
 ### Varios chats de Telegram
 Hecho en código (`TELEGRAM_CHAT_IDS=123,-100456`, `telegram_chat_id_list` en `Settings`, `try` dentro del bucle para que un chat que falle no corte los demás). Grupo: añadir el bot, mencionarlo (`/start@bot`), id negativo de `"chat"` en `getUpdates` (con el signo menos).
 
 ### Criterio para el front (decidido el 3 dic)
-Primero funcional, después pulido. Mientras se construye: valores por defecto de Tailwind (ya son un sistema de diseño: escalas cerradas de espaciado, tipografía y color) y componentes base reutilizables (`Button`, `Card`, `Input`…) para que el restyling posterior se haga en un solo sitio. Los bugs visuales (p. ej. el fondo azul del autocompletado de Chrome) se arreglan en el momento; los gustos, en la fase 8 con bocetos en Figma.
+Primero funcional, después pulido. Mientras se construye: valores por defecto de Tailwind (ya son un sistema de diseño: escalas cerradas de espaciado, tipografía y color) y componentes base reutilizables (`Button`, `Card`, `Input`…) para que el restyling posterior se haga en un solo sitio. Los bugs visuales (p. ej. el fondo azul del autocompletado de Chrome) se arreglan en el momento; los gustos, en el paso 9 con bocetos en Figma.
 
-### Ideas para después del paso 7
+### Formalización del panel de admin (decidido el 17 dic, para el paso 9)
+Ahora las dos pestañas se pisan (Services mezcla lo mío con lo de todos). Propuesta, una pestaña = un propósito:
+- **My services**: solo mis servicios, también siendo admin. Para **usar** el monitor.
+- **Users**: la tabla de usuarios; al pulsar uno, se despliegan sus servicios debajo. Para **administrar**. Sobra la etiqueta "Owner".
+- Con muchos datos: **filtrar, ordenar y paginar en el back** (`GET /services?owner_id=3&sort=name&limit=20&offset=40`), nunca descargarlo todo al front.
+- Decidir esta estructura en Figma **antes** que los colores.
+
+### Paso 9 · Pulido visual (ideas)
+- **Login/registro:** pestañas `Sign in | Sign up` (estado siempre visible), títulos distintos ("Welcome back" / "Create your account"), color como refuerzo y animación como complemento (el giro actual es una prueba). Respetar `motion-reduce`.
+- Posibilidades de animación con el stack: transiciones y transformaciones 3D de Tailwind (ya incluidas), **Motion** (antes Framer Motion: entradas/salidas, muelles, listas que se recolocan), View Transitions API. **Lottie** (animaciones de After Effects en la web): idea lejana, no es mi fuerte dibujarlas desde cero.
+- Identidad propia, compartida con mi futura web personal (dejo Wix: web diseñada y programada por mí, sin plantillas). Mi web anterior usaba grises oscuros y amarillo.
+- Ojo: en los monitores, amarillo/ámbar suele significar "aviso/degradado". La paleta la decide mi identidad, no el monitor; si hay conflicto, se resuelve y se documenta.
+- Documentar el proceso en el README (boceto en Figma → resultado): diseño + código es mi argumento diferencial.
+- Mi web podrá vivir en el mismo droplet: Caddy sirve varios sitios (`gerardtorr.es` → web, `monitor.gerardtorr.es` → monitor), cada uno con su HTTPS.
+
+### Ideas para más adelante
+- **Seguridad del registro:** *rate limiting* por IP (detrás de Caddy, la IP real llega en `X-Forwarded-For`), CAPTCHA (Cloudflare Turnstile), verificación por email. Frenarían el truco de crear muchas cuentas para saltarse el límite por cuenta.
+- **SSRF completo:** comprobar a qué IP resuelve el dominio en el momento de cada check (hoy solo se mira la URL tal como se escribe).
+- **La API envía emails:** verificación de cuenta y **restablecer contraseña** (hoy, si alguien la olvida, solo se puede reponer a mano desde el servidor).
+- **Alertas por usuario:** su propio chat de Telegram o email.
+- **Router en el front** (React Router) si hay más de dos pantallas: cada una con su URL y el botón "atrás" funcionando.
+- **Logs de acceso en Caddy** (`log` en el `Caddyfile`) para ver quién entra (incluidos los bots).
+- **Backups:** los de DigitalOcean (20 % del droplet) cuando los datos valgan algo; mientras, `pg_dump` manual antes de migraciones.
+- El mínimo de 5 minutos está repetido en el back y en el front; en grande, el front lo pediría a la API (deuda menor).
+- Opción de pausar un servicio (`is_active`) desde el front.
+- **Despliegue automático (CD):** tras la CI en verde, GitHub Actions entra por SSH al servidor y hace `git pull` + `docker compose up -d --build`. Solo se despliega lo que pasa los tests.
+- **Política de retención:** borrar automáticamente los checks de más de X días (p. ej. 30) para que la tabla `checks` no crezca sin límite.
+- **Separar el código de Recharts** (`React.lazy`): el aviso de Vite sobre el tamaño del bundle; la gráfica solo se descarga al abrir el historial.
+- Añadir `npm run lint` y `npm run build` del front a la CI. Valorar Prettier.
 - **Evitar falsas alarmas (falsos positivos).** El monitor no distingue entre "la web no responde" y "mi conexión ha fallado": en ambos casos guarda DOWN. Observado el 30 nov: WoW saltó 🔴 y al minuto ✅ (¿microcorte suyo o mío?). Pista: si la comprobación caída tiene `status_code` 5xx, el fallo es suyo; si tiene `status_code: null` con `ConnectError`/`ReadTimeout`, pudo ser cualquiera. Soluciones, de simple a completa:
   1. **Confirmar antes de avisar:** alertar solo tras 2 fallos seguidos (o reintentar a los pocos segundos). Candidata a hacerse junto a los tests del paso 4, porque es lógica pura y se puede testear sin red.
   2. **Comprobación de control:** si algo falla, comprobar también una web fiable; si esa también falla, el problema es mío y no se avisa.
@@ -442,6 +662,18 @@ Primero funcional, después pulido. Mientras se construye: valores por defecto d
 | Comprobar "como en producción" (antes de un commit importante, si toco Dockerfile/compose, para enseñarlo) | `docker compose up --build` |
 
 Nunca los dos a la vez: comparten el puerto 8000 y habría dos relojes.
+
+### En el servidor
+El servidor funciona solo, 24/7: no hace falta tener nada abierto. El `.env` local tiene `SCHEDULER_ENABLED=false`. Para entrar o desplegar:
+```bash
+ssh root@134.209.242.248
+cd ~/service-monitor
+git pull
+docker compose up -d --build     # COMPOSE_FILE ya apunta a compose.prod.yaml
+docker compose ps
+docker compose logs -f api       # o web / db; Ctrl+C para salir
+exit                             # cerrar la conexión (el servidor sigue)
+```
 
 ---
 
@@ -579,6 +811,53 @@ git add .                      # preparar cambios
 git commit -m "tipo: mensaje"  # guardar
 git push                       # subir a GitHub
 git log --oneline              # historial
+git diff --stat                # resumen de lo cambiado desde el último commit
+git mv viejo nuevo             # renombrar conservando historial (no actualiza imports)
+git restore archivo            # deshacer cambios no commiteados (¡sin vuelta atrás!)
+```
+
+### Servidor, DNS y diagnóstico
+```bash
+ssh root@134.209.242.248                    # entrar al servidor
+echo $COMPOSE_FILE                          # ¿qué compose usa? (compose.prod.yaml)
+nslookup monitor.gerardtorr.es 1.1.1.1      # ¿a qué IP apunta el dominio?
+nslookup -type=NS gerardtorr.es 1.1.1.1     # ¿quién gestiona el DNS del dominio?
+openssl rand -hex 32                        # generar un secreto
+free -h                                     # memoria y swap
+ufw status                                  # firewall
+history -c                                  # borrar el historial (p. ej. tras escribir una contraseña)
+```
+
+### Base de datos en el servidor (desde `~/service-monitor`)
+```bash
+# copia de seguridad (antes de desplegar migraciones)
+mkdir -p ~/backups
+docker compose exec db pg_dump -U monitor monitor > ~/backups/monitor_$(date +%F).sql
+# descargarla al PC (desde el PC):
+scp root@134.209.242.248:~/backups/monitor_*.sql ~/
+# usuarios registrados (sin hashes)
+docker compose exec db psql -U monitor -d monitor -c "SELECT id, email, role, created_at FROM users ORDER BY id;"
+# servicios por usuario
+docker compose exec db psql -U monitor -d monitor -c "SELECT u.email, COUNT(s.id) AS services FROM users u LEFT JOIN services s ON s.owner_id = u.id GROUP BY u.email ORDER BY u.email;"
+# migraciones aplicadas
+docker compose logs api | grep -i alembic
+```
+
+**Reponer una contraseña** (no se puede leer, solo poner una nueva; evitar `$`, `!` y `"` en ella):
+```bash
+docker compose exec api python -c "
+from sqlalchemy import select
+from service_monitor.core.db import SessionLocal
+from service_monitor.core.security import hash_password
+from service_monitor.models import User
+
+db = SessionLocal()
+user = db.scalar(select(User).where(User.email == 'EMAIL'))
+user.hashed_password = hash_password('NUEVA_CONTRASEÑA')
+db.commit()
+print('Password updated for', user.email)
+"
+history -c
 ```
 
 ### Terminal
@@ -586,6 +865,9 @@ git log --oneline              # historial
 - **Ctrl+C** cancela (no copia; copiar = Ctrl+Shift+C)
 - `rm` borra sin papelera
 - `cp origen destino` copia · `cat archivo` muestra contenido · `pwd` dónde estoy
+- `head -3 archivo` primeras líneas · `ls -lt` por fecha · `grep -rn "texto" carpeta` buscar dentro de archivos
+- `cmd1 && cmd2` = el segundo solo si el primero va bien · `\` al final parte un comando largo en varias líneas
+- `nano archivo` editor en terminal: Ctrl+O guardar, Enter, Ctrl+X salir
 
 ### VS Code
 - **Ctrl+P** buscar archivo · **Ctrl+Shift+P** paleta de comandos
@@ -595,12 +877,11 @@ git log --oneline              # historial
 
 ### Antes de cada commit
 ```bash
-uv run ruff format .
-uv run ruff check .
-uv run pytest
+uv run ruff format && uv run ruff check --fix && uv run pytest
 cd frontend && npm run lint && cd ..   # si he tocado el front
 git status          # ¿sale algo que no debería? (.env, Zone.Identifier…)
 ```
+Antes de **desplegar**: `git status` debe decir *nothing to commit, working tree clean* (si no, lo que hay en mi PC no es lo que se despliega).
 
 ### Front (desde `frontend/`)
 ```bash
@@ -623,8 +904,12 @@ docker compose exec db psql -U monitor -d monitor   # entrar en la consola de Po
 # SQL siempre termina en ;   (si el prompt es monitor-# está esperando el ;)
 docker compose logs db       # qué ha dicho Postgres (primer sitio a mirar si falla)
 docker compose stop db / start db   # parar/arrancar sin borrar
-# nombrar admin a un usuario:
+# nombrar admin a un usuario (después, cerrar sesión y volver a entrar):
 docker compose exec db psql -U monitor -d monitor -c "UPDATE users SET role = 'admin' WHERE email = 'tu@email.com';"
+# ver tablas con datos (solo lectura, sin riesgo):
+docker compose exec db psql -U monitor -d monitor -c "SELECT * FROM services;"
+# si la BD local queda vacía pero Alembic cree estar al día:
+uv run alembic stamp base && uv run alembic upgrade head
 ```
 
 ### Lecciones del paso 1
@@ -755,5 +1040,46 @@ Para responder con mis palabras (2-3 frases) y corregir con Claude.
 
 ---
 
+### Paso 7 (respondidas y corregidas, 14 dic)
+
+**1. Alguien escribe `https://monitor.gerardtorr.es`. ¿Qué pasa hasta que ve el dashboard?**
+> El DNS traduce el dominio a la IP de mi servidor. Ahí, Caddy recibe la conexión y la cifra con su certificado HTTPS. Como la ruta no empieza por `/api`, le sirve el front: el HTML y el JavaScript compilado de React. El navegador ejecuta React, que pide los servicios a `/api/services` con el token del login. Caddy ve `/api` y reenvía la petición a la API por la red interna de Docker. FastAPI comprueba el token, consulta PostgreSQL y devuelve JSON, que React pinta como tarjetas.
+
+⚠️ El DNS no "redirige": traduce el nombre a una IP. Y la clave es que hay **dos viajes**: uno para descargar el front (archivos estáticos) y otro, desde el navegador, para pedir los datos a la API. Ver "El viaje de una petición" en Fundamentos.
+
+**2. ¿Por qué solo Caddy publica puertos? ¿Y por qué secretos distintos en el servidor?**
+> Caddy es la única puerta de entrada: la API y la base de datos solo son accesibles dentro de la red de Docker, así que desde internet no se puede llegar a ellas directamente. Cuantas menos puertas abiertas, menos superficie de ataque: aunque alguien consiguiera la contraseña de Postgres, no podría conectarse desde fuera. Los secretos del servidor son distintos para que, si se filtra el `.env` de mi PC (que está menos protegido), producción siga a salvo.
+
+⚠️ Caddy no decide quién entra (no comprueba tokens): solo reparte el tráfico. Quien comprueba identidad y permisos es la API. Matiz: "una sola puerta" + "la API vigila esa puerta".
+
+**3. ¿Cómo despliegas un cambio? ¿Qué pasa con los datos? ¿Qué mejorarías?**
+> Hago el cambio en local, paso los tests y Ruff, y hago commit y push. En el servidor: `git pull` y `docker compose up -d --build`, que reconstruye las imágenes con el código nuevo. Al arrancar, la API aplica sola las migraciones pendientes (`alembic upgrade head`), así que si el cambio añade una tabla o columna, la base de datos se actualiza sin perder nada: los datos viven en un volumen que no se borra al reconstruir los contenedores. Mejora: despliegue continuo (CD) con GitHub Actions, que despliegue solo cuando la CI esté en verde.
+
+⚠️ La base de datos no se "vuelve a cargar": normalmente ni se reinicia, porque su imagen no cambia. Lo que se reconstruye es la API (y el front). Y sin `--build` el código nuevo no entraría.
+
+### Paso 8 (respondidas y corregidas, 17 dic)
+
+**1. ¿Cómo te aseguras de que un usuario no vea ni toque los servicios de otro? ¿Por qué 404 y no 403? ¿Cómo sabes que funciona en todos los endpoints?**
+> Cada servicio guarda su dueño (`owner_id`). Todos los endpoints de un servicio concreto pasan por una única función que comprueba que el servicio existe y que es tuyo, o que eres admin; si no, responde 404. Y el listado filtra por dueño en la propia consulta a la base de datos. Respondo 404 y no 403 para no revelar que ese id existe: si no, alguien podría ir probando números para descubrir qué servicios hay. Es el fallo que OWASP llama IDOR, el más común en APIs. Lo garantizo con un test parametrizado que intenta acceder al servicio de otro usuario por los cinco endpoints y espera un 404 en todos.
+
+⚠️ No es fontanería: es la idea central de la seguridad de una API multiusuario. La regla está en el **back** (el front solo deja de mostrar botones) y en **un solo sitio** (una función), y está **probada**. Esas tres ideas son la respuesta.
+
+**2. Añadiste `owner_id` a una tabla con datos en producción. ¿Qué problema había y cómo lo resolviste?**
+> Los servicios que ya existían no tenían dueño, así que si creaba la columna como obligatoria, Postgres la habría rechazado porque había filas sin valor. La migración lo hace en tres pasos: crea la columna como opcional, asigna los servicios existentes a mi cuenta admin con un `UPDATE`, y después la vuelve obligatoria. Antes de desplegar una migración así en producción, conviene hacer una copia de la base de datos con `pg_dump`.
+
+⚠️ Bien. Faltaba el orden de los tres pasos (opcional → rellenar → obligatoria): es lo que demuestra que entiendes por qué funciona.
+
+**3. Cuéntame un bug de este proyecto.**
+> Al registrarme desde el front, siempre recibía un 500. En los logs de la API vi que la tabla de servicios no existía: mi base de datos local estaba vacía, salvo la tabla de control de Alembic. Eso apuntaba a la función que borra las tablas al terminar los tests. La causa: en la configuración de los tests, un import cargaba la app antes de cambiar la base de datos a la de tests, así que los tests se conectaban a la de desarrollo y al acabar la vaciaban. Había un comentario advirtiéndolo, pero un comentario no impide nada. Lo arreglé moviendo el import y añadiendo un seguro: los tests se niegan a ejecutarse si no están conectados a la base de datos de tests. Lección: las reglas importantes tienen que ser comprobaciones, no convenciones. Y producción estaba a salvo porque tiene otras capas: los tests no se ejecutan allí y su base de datos no es accesible desde fuera.
+
+⚠️ No eran "comandos en orden incorrecto", sino un **import** que se ejecutaba antes de configurar la base de datos de tests. Estructura para contarlo: síntoma → diagnóstico → causa → arreglo → lección.
+
+**Bonus. ¿Qué riesgos aparecen al abrir el registro y qué hiciste?**
+> Que alguien use el monitor para lanzar muchas peticiones desde mi servidor, o para explorar mi red interna (SSRF). Puse un máximo de 10 servicios por cuenta, un intervalo mínimo de 5 minutos y rechazo URLs internas (localhost, IPs privadas, la dirección de metadatos de la nube y los nombres de mis contenedores). No cubre que alguien cree muchas cuentas para saltarse el límite (lo frenarían rate limiting, CAPTCHA o verificación por email), ni un dominio público que apunte a una IP interna.
+
+⚠️ Muy buena la de las muchas cuentas: es exactamente el punto débil. Y nunca "100 % seguro": se reduce el riesgo por capas.
+
+---
+
 ## Próximo paso
-**Paso 7 · Despliegue en DigitalOcean**: servidor en la nube, Docker en producción (API + front + Postgres), migraciones automáticas al arrancar, dominio y HTTPS. Resultado: una URL pública para el portfolio.
+**Paso 9 · Pulido visual**: decidir primero la estructura (pestañas My services / Users), después bocetos en Figma e identidad. Antes, valorar las ideas pendientes con los amigos usando el monitor.
