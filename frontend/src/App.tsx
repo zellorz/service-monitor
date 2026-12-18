@@ -35,8 +35,7 @@ export default function App() {
 
   if (!token) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-950 p-6 text-slate-100">
-        <LoginForm onLogin={handleLogin} />
+      <main className="flex min-h-screen items-start justify-center bg-slate-950 p-6 pt-[max(1.5rem,calc(50vh_-_250px))] text-slate-100">        <LoginForm onLogin={handleLogin} />
       </main>
     )
   }
