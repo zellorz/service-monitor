@@ -9,6 +9,14 @@ from service_monitor.monitoring.alerts import notify_if_state_changed
 
 TIMEOUT_SECONDS = 10
 
+# The server answered but refuses automated requests (bot protection, login, rate limit).
+# For "is my site working?" that still means the site is up.
+BLOCKED_BUT_ALIVE = {401, 403, 429}
+
+
+def is_up_status(status_code: int) -> bool:
+    return status_code < 400 or status_code in BLOCKED_BUT_ALIVE
+
 
 def run_check(db: Session, service: Service) -> Check:
     """Request the service URL and store the result as a Check."""
@@ -23,7 +31,7 @@ def run_check(db: Session, service: Service) -> Check:
         response = httpx.get(service.url, timeout=TIMEOUT_SECONDS, follow_redirects=True)
         check = Check(
             service_id=service.id,
-            is_up=response.is_success,  # True if the status code is 2xx
+            is_up=is_up_status(response.status_code),  # see is_up_status for what counts as up
             status_code=response.status_code,
             response_time_ms=int((time.perf_counter() - start) * 1000),
         )

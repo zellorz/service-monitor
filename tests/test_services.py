@@ -51,7 +51,7 @@ def test_list_services_includes_last_check(admin_client):
 
     body = admin_client.get("/services").json()
 
-    assert body[0]["last_check"] is None  # never checked yet
+    assert body[0]["last_check"]["is_up"] is True  # the first check runs on creation
 
 
 def test_url_without_scheme_defaults_to_https(admin_client):
@@ -66,3 +66,10 @@ def test_name_defaults_to_domain(admin_client):
 
     assert response.status_code == 201
     assert response.json()["name"] == "example.com"
+
+
+def test_new_service_comes_with_its_first_check(admin_client):
+    response = admin_client.post("/services", json={"url": "https://example.com"})
+
+    assert response.status_code == 201
+    assert response.json()["last_check"]["is_up"] is True

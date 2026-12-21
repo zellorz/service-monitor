@@ -4,7 +4,7 @@ import respx
 
 from service_monitor.models import Check, Role, Service, User
 from service_monitor.monitoring import alerts
-from service_monitor.monitoring.checker import run_check
+from service_monitor.monitoring.checker import is_up_status, run_check
 
 
 @pytest.fixture
@@ -100,3 +100,19 @@ def test_run_check_records_connection_error(db, service, sent):
     assert check.is_up is False
     assert check.status_code is None
     assert "ConnectError" in check.error
+
+
+@pytest.mark.parametrize(
+    ("status_code", "expected"),
+    [
+        (200, True),
+        (301, True),
+        (403, True),  # bot protection: the server is alive
+        (429, True),  # rate limited: the server is alive
+        (404, False),  # wrong address
+        (500, False),
+        (503, False),
+    ],
+)
+def test_is_up_status(status_code, expected):
+    assert is_up_status(status_code) is expected

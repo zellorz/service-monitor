@@ -86,3 +86,19 @@ def admin_client(client, db):
 def user_client(client, db):
     """API client logged in as a regular user."""
     return _login_as(client, db, "user@example.com", "user")
+
+
+@pytest.fixture(autouse=True)
+def fake_first_check(monkeypatch):
+    """Creating a service runs a real HTTP check; keep the tests off the network."""
+    from service_monitor.api.routes import services
+    from service_monitor.models import Check
+
+    def fake(db, service):
+        check = Check(service_id=service.id, is_up=True, status_code=200, response_time_ms=1)
+        db.add(check)
+        db.commit()
+        db.refresh(check)
+        return check
+
+    monkeypatch.setattr(services, "run_first_check", fake)

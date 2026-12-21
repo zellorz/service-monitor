@@ -125,8 +125,7 @@ export async function createService(
   if (!response.ok) {
     throw new Error(await errorMessage(response, 'Could not add the site'))
   }
-  const created: Omit<Service, 'last_check'> = await response.json()
-  return { ...created, last_check: null } // a brand-new service has no checks yet
+  return response.json() // the API now returns the service with its first check
 }
 
 export async function updateService(

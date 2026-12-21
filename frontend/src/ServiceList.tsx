@@ -135,6 +135,13 @@ export default function ServiceList({ token, isAdmin }: Props) {
                     {` · every ${service.interval_minutes} min`}
                     {service.is_active ? '' : ' · paused'}
                   </p>
+                                    {service.last_check && !service.last_check.is_up && (
+                    <p className="mt-1 text-xs text-red-400">
+                      {service.last_check.status_code
+                        ? `HTTP ${service.last_check.status_code}`
+                        : service.last_check.error}
+                    </p>
+                  )}
                   <div className="mt-4 flex gap-2">
                     <Button
                       variant="secondary"

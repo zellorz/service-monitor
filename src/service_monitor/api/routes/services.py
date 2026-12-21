@@ -50,6 +50,11 @@ def check_user_interval(interval_minutes: int | None, user: User) -> None:
         )
 
 
+def run_first_check(db: Session, service: Service) -> Check:
+    """Check a new service right away. A separate name so tests can replace it."""
+    return run_check(db, service)
+
+
 @router.get("")
 def list_services(db: DbSession, user: CurrentUser) -> list[ServiceWithStatus]:
     """Admins see every service; other users see only their own."""
@@ -67,7 +72,7 @@ def list_services(db: DbSession, user: CurrentUser) -> list[ServiceWithStatus]:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_service(payload: ServiceCreate, db: DbSession, user: CurrentUser) -> ServiceRead:
+def create_service(payload: ServiceCreate, db: DbSession, user: CurrentUser) -> ServiceWithStatus:
     if user.role != Role.ADMIN:
         owned = db.scalar(
             select(func.count()).select_from(Service).where(Service.owner_id == user.id)
@@ -82,7 +87,11 @@ def create_service(payload: ServiceCreate, db: DbSession, user: CurrentUser) -> 
     db.add(service)  # stage for insert
     db.commit()  # write to Postgres
     db.refresh(service)  # reload id and created_at
-    return service
+    # First check right away, so the user sees the status without waiting for the scheduler
+    check = run_first_check(db, service)
+    item = ServiceWithStatus.model_validate(service)
+    item.last_check = CheckRead.model_validate(check)
+    return item
 
 
 @router.get("/{service_id}")
