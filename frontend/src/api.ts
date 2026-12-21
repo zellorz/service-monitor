@@ -99,15 +99,15 @@ export async function getServices(token: string): Promise<Service[]> {
     headers: { Authorization: `Bearer ${token}` },
   })
   if (!response.ok) {
-    throw new Error('Could not load services')
+    throw new Error('Could not load your sites')
   }
   return response.json()
 }
 
 export type ServiceInput = {
-  name: string
+  name?: string // optional when creating: the API uses the domain
   url: string
-  interval_minutes: number
+  interval_minutes?: number // only admins choose it; the API defaults to 5}
 }
 
 export async function createService(
@@ -123,7 +123,7 @@ export async function createService(
     body: JSON.stringify(data),
   })
   if (!response.ok) {
-    throw new Error(await errorMessage(response, 'Could not create the service'))
+    throw new Error(await errorMessage(response, 'Could not add the site'))
   }
   const created: Omit<Service, 'last_check'> = await response.json()
   return { ...created, last_check: null } // a brand-new service has no checks yet
@@ -143,7 +143,7 @@ export async function updateService(
     body: JSON.stringify(data),
   })
   if (!response.ok) {
-    throw new Error(await errorMessage(response, 'Could not update the service'))
+    throw new Error(await errorMessage(response, 'Could not update the site'))
   }
   return response.json()
 }

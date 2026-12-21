@@ -35,7 +35,17 @@ export default function App() {
 
   if (!token) {
     return (
-      <main className="flex min-h-screen items-start justify-center bg-slate-950 p-6 pt-[max(1.5rem,calc(50vh_-_250px))] text-slate-100">        <LoginForm onLogin={handleLogin} />
+      <main className="flex min-h-screen items-start justify-center bg-slate-950 p-6 pt-[max(1.5rem,calc(50vh_-_290px))] text-slate-100">
+        <div className="w-full max-w-sm space-y-6">
+          <div className="text-center">
+            <p className="text-lg font-semibold tracking-tight">Service Monitor</p>
+            <p className="mt-1 text-sm text-slate-400">
+              Keeps an eye on your websites. It checks them every few minutes and shows you when
+              one goes down.
+            </p>
+          </div>
+          <LoginForm onLogin={handleLogin} />
+        </div>
       </main>
     )
   }
@@ -54,7 +64,7 @@ export default function App() {
             onClick={handleLogout}
             className="rounded-lg border border-slate-700 px-4 py-2 text-sm transition hover:bg-slate-800"
           >
-            Sign out
+            Log out
           </button>
         </header>
 

@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { login, register } from './api'
 
-
 type Props = {
   onLogin: (token: string) => void
 }
@@ -23,8 +22,8 @@ const ACCENT = {
 } as const
 
 const TABS: { mode: Mode; label: string }[] = [
-  { mode: 'login', label: 'Sign in' },
-  { mode: 'register', label: 'Sign up' },
+  { mode: 'login', label: 'Log in' },
+  { mode: 'register', label: 'Register' },
 ]
 
 export default function LoginForm({ onLogin }: Props) {
@@ -73,7 +72,7 @@ export default function LoginForm({ onLogin }: Props) {
       if (isRegister) {
         await register(email, password)
       }
-      // After signing up, log in straight away so the user lands on the dashboard
+      // After registering, log in straight away so the user lands on the dashboard
       const token = await login(email, password)
       onLogin(token)
     } catch (err) {
@@ -84,7 +83,7 @@ export default function LoginForm({ onLogin }: Props) {
   }
 
   return (
-    <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60 shadow-xl">
+    <div className="w-full max-w-sm transform-gpu overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60 shadow-xl">
       <div role="tablist" className="grid grid-cols-2 border-b border-slate-800">
         {TABS.map((tab) => (
           <button
@@ -93,10 +92,11 @@ export default function LoginForm({ onLogin }: Props) {
             role="tab"
             aria-selected={mode === tab.mode}
             onClick={() => switchMode(tab.mode)}
-            className={`-mb-px border-b-2 py-3 text-sm font-medium transition ${mode === tab.mode
+            className={`-mb-px border-b-2 py-3 text-sm font-medium transition ${
+              mode === tab.mode
                 ? ACCENT[tab.mode].tab
                 : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
+            }`}
           >
             {tab.label}
           </button>
@@ -109,11 +109,11 @@ export default function LoginForm({ onLogin }: Props) {
       >
         <div ref={contentRef}>
           <form
+            id="auth-form"
             onSubmit={(event) => {
               event.preventDefault() // stop the browser from reloading the page
               void handleSubmit()
             }}
-            id="auth-form"
             className="space-y-5 px-8 pt-8"
           >
             <div>
@@ -121,7 +121,7 @@ export default function LoginForm({ onLogin }: Props) {
                 {isRegister ? 'Create your account' : 'Welcome back'}
               </h1>
               <p className="mt-1 text-sm text-slate-400">
-                {isRegister ? 'Start monitoring your own sites' : 'Sign in to see your services'}
+                {isRegister ? 'Free, and it only takes a minute' : 'Log in to check on your sites'}
               </p>
             </div>
 
@@ -164,11 +164,11 @@ export default function LoginForm({ onLogin }: Props) {
             )}
 
             {error && <p className="text-sm text-red-400">{error}</p>}
-
           </form>
         </div>
       </div>
-{/* Outside the animated area, so it follows the bottom edge as the box resizes */}
+
+      {/* Outside the animated area, so it follows the bottom edge as the box resizes */}
       <div className="px-8 pt-5 pb-8">
         <button
           type="submit"
@@ -179,10 +179,10 @@ export default function LoginForm({ onLogin }: Props) {
           {loading
             ? isRegister
               ? 'Creating account…'
-              : 'Signing in…'
+              : 'Logging in…'
             : isRegister
               ? 'Create account'
-              : 'Sign in'}
+              : 'Log in'}
         </button>
       </div>
     </div>
@@ -236,7 +236,11 @@ function PasswordField({
           <EyeIcon crossed={visible} />
         </button>
       </div>
-      {hint && <span className="mt-1 block text-xs text-slate-500 animate-fade-in motion-reduce:animate-none">{hint}</span>}
+      {hint && (
+        <span className="mt-1 block animate-fade-in text-xs text-slate-500 motion-reduce:animate-none">
+          {hint}
+        </span>
+      )}
     </label>
   )
 }

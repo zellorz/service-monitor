@@ -1,7 +1,15 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, HttpUrl
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    model_validator,
+)
 
 from service_monitor.core.url_safety import is_public_host
 from service_monitor.schemas.check import CheckRead
@@ -36,6 +44,15 @@ class ServiceBase(BaseModel):
 
 class ServiceCreate(ServiceBase):
     """Payload sent by the client to create a service."""
+
+    # Optional when creating: if missing, it is taken from the website's domain
+    name: str | None = Field(default=None, max_length=100)
+
+    @model_validator(mode="after")
+    def default_name_from_domain(self) -> Self:
+        if not self.name or not self.name.strip():
+            self.name = (self.url.host or "").removeprefix("www.")
+        return self
 
 
 class ServiceUpdate(BaseModel):

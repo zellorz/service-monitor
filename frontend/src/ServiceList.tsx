@@ -18,6 +18,7 @@ export default function ServiceList({ token, isAdmin }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
   const [editingId, setEditingId] = useState<number | null>(null)
+  const [adding, setAdding] = useState(false)
 
   useEffect(() => {
     function load() {
@@ -35,13 +36,18 @@ export default function ServiceList({ token, isAdmin }: Props) {
   }, [token])
 
   async function handleDelete(service: Service) {
-    if (!window.confirm(`Delete "${service.name}" and all its check history?`)) return
+    if (!window.confirm(`Delete "${service.name}"? Its check history will be deleted too.`)) return
     try {
       await deleteService(token, service.id)
       setServices((current) => (current ?? []).filter((item) => item.id !== service.id))
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'Something went wrong')
     }
+  }
+
+  function handleCreated(created: Service) {
+    setServices((current) => [...(current ?? []), created])
+    setAdding(false)
   }
 
   function handleUpdated(updated: Service) {
@@ -52,19 +58,40 @@ export default function ServiceList({ token, isAdmin }: Props) {
   }
 
   if (error) return <p className="text-red-400">{error}</p>
-  if (services === null) return <p className="text-slate-400">Loading services…</p>
+  if (services === null) return <p className="text-slate-400">Loading your sites…</p>
 
   return (
     <div className="space-y-4">
-      <ServiceForm
-        token={token}
-        minInterval={isAdmin ? 1 : 5}
-        onSaved={(service) => setServices((current) => [...(current ?? []), service])}
-      />
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">{isAdmin ? 'All sites' : 'Your sites'}</h2>
+        {!adding && services.length > 0 && (
+          <Button onClick={() => setAdding(true)}>+ Add site</Button>
+        )}
+      </div>
 
-      {services.length === 0 ? (
-        <p className="text-slate-400">No services yet. Add your first one above.</p>
-      ) : (
+      {adding && (
+        <ServiceForm
+          token={token}
+          canEditInterval={isAdmin}
+          onSaved={handleCreated}
+          onCancel={() => setAdding(false)}
+        />
+      )}
+
+      {services.length === 0 && !adding && (
+        <Card>
+          <h3 className="font-semibold">No sites yet</h3>
+          <p className="mt-1 text-sm text-slate-400">
+            Add a website and we'll start checking it within a minute. Open its history to see
+            response times and any downtime.
+          </p>
+          <div className="mt-4">
+            <Button onClick={() => setAdding(true)}>Add your first site</Button>
+          </div>
+        </Card>
+      )}
+
+      {services.length > 0 && (
         <ul className="grid gap-4 sm:grid-cols-2">
           {services.map((service) => (
             <li key={service.id}>
@@ -72,14 +99,14 @@ export default function ServiceList({ token, isAdmin }: Props) {
                 <ServiceForm
                   token={token}
                   service={service}
-                  minInterval={isAdmin ? 1 : 5}
+                  canEditInterval={isAdmin}
                   onSaved={handleUpdated}
                   onCancel={() => setEditingId(null)}
                 />
               ) : (
                 <Card>
                   <div className="flex items-start justify-between gap-3">
-                    <h2 className="font-semibold">{service.name}</h2>
+                    <h3 className="font-semibold">{service.name}</h3>
                     <StatusBadge check={service.last_check} />
                   </div>
                   <p className="mt-1 truncate text-sm text-slate-400">{service.url}</p>
@@ -91,7 +118,7 @@ export default function ServiceList({ token, isAdmin }: Props) {
                       ? `${service.last_check.response_time_ms ?? '—'} ms · checked at ${new Date(
                           service.last_check.checked_at,
                         ).toLocaleTimeString()}`
-                      : 'Not checked yet'}
+                      : 'Waiting for the first check…'}
                     {` · every ${service.interval_minutes} min`}
                     {service.is_active ? '' : ' · paused'}
                   </p>

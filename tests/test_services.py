@@ -59,3 +59,10 @@ def test_url_without_scheme_defaults_to_https(admin_client):
 
     assert response.status_code == 201
     assert response.json()["url"] == "https://example.com/"
+
+
+def test_name_defaults_to_domain(admin_client):
+    response = admin_client.post("/services", json={"url": "https://www.example.com/blog"})
+
+    assert response.status_code == 201
+    assert response.json()["name"] == "example.com"
