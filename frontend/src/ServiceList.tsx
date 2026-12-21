@@ -8,6 +8,12 @@ import ServiceHistory from './ServiceHistory'
 
 const REFRESH_MS = 30_000 // refresh every 30 seconds
 
+
+// Show addresses without the protocol or a trailing slash: the stored URL stays complete
+function displayUrl(url: string): string {
+  return url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+}
+
 type Props = {
   token: string
   isAdmin: boolean
@@ -109,7 +115,14 @@ export default function ServiceList({ token, isAdmin }: Props) {
                     <h3 className="font-semibold">{service.name}</h3>
                     <StatusBadge check={service.last_check} />
                   </div>
-                  <p className="mt-1 truncate text-sm text-slate-400">{service.url}</p>
+                  <a
+                    href={service.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 block truncate text-sm text-slate-400 hover:text-slate-200 hover:underline"
+                  >
+                    {displayUrl(service.url)}
+                  </a>
                   {isAdmin && (
                     <p className="mt-1 text-xs text-slate-500">Owner: {service.owner_email}</p>
                   )}

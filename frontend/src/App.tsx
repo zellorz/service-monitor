@@ -35,7 +35,7 @@ export default function App() {
 
   if (!token) {
     return (
-      <main className="flex min-h-screen items-start justify-center bg-slate-950 p-6 pt-[max(1.5rem,calc(50vh_-_290px))] text-slate-100">
+      <main className="flex min-h-screen items-start justify-center bg-slate-950 p-6 pt-[max(1.5rem,calc(50vh-290px))] text-slate-100">
         <div className="w-full max-w-sm space-y-6">
           <div className="text-center">
             <p className="text-lg font-semibold tracking-tight">Service Monitor</p>
