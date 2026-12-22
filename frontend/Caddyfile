@@ -11,3 +11,9 @@
 		file_server
 	}
 }
+
+# Raid calendar: another project on the same server, reached through the "edge" network
+{$RAIDS_ADDRESS:http://raids.localhost} {
+	encode gzip
+	reverse_proxy raid-calendar:8000
+}

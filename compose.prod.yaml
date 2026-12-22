@@ -25,15 +25,23 @@ services:
     build: ./frontend
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      RAIDS_ADDRESS: ${RAIDS_ADDRESS:-http://raids.localhost}
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      - default
+      - edge
     depends_on:
       - api
     restart: unless-stopped
+
+networks:
+  edge:
+    name: edge # shared with other projects on this server
 
 volumes:
   pgdata:
