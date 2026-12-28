@@ -7,6 +7,7 @@ from sqlalchemy import select
 from service_monitor.api.deps import CurrentUser, DbSession
 from service_monitor.core.config import settings
 from service_monitor.core.security import create_access_token, hash_password, verify_password
+from service_monitor.demo import ensure_demo_account
 from service_monitor.models import User
 from service_monitor.schemas.user import Token, UserCreate, UserRead
 
@@ -41,3 +42,12 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession) 
 @router.get("/me")
 def read_me(user: CurrentUser) -> UserRead:
     return user
+
+
+@router.post("/demo")
+def demo_login(db: DbSession) -> Token:
+    """Log in to the shared, read-only demo account (no password needed)."""
+    if not settings.demo_enabled:
+        raise HTTPException(status_code=404, detail="The demo is not available")
+    user = ensure_demo_account(db)
+    return Token(access_token=create_access_token(user.id))

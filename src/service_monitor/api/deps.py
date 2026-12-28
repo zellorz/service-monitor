@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from service_monitor.core.db import get_db
 from service_monitor.core.security import decode_access_token
+from service_monitor.demo import is_demo_user
 from service_monitor.models import Role, User
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -34,3 +35,15 @@ def require_admin(user: Annotated[User, Depends(get_current_user)]) -> User:
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 AdminUser = Annotated[User, Depends(require_admin)]
+
+
+def require_writable_user(user: CurrentUser) -> User:
+    """Any logged-in user except the shared demo account."""
+    if is_demo_user(user):
+        raise HTTPException(
+            status_code=403, detail="The demo is read-only. Register to monitor your own sites."
+        )
+    return user
+
+
+WritableUser = Annotated[User, Depends(require_writable_user)]

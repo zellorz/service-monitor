@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     environment: str = "local"
     scheduler_enabled: bool = True
     registration_enabled: bool = True
+    demo_enabled: bool = False
+    demo_email: str = "demo@gerardtorr.es"
     max_services_per_user: int = 10
     min_user_interval_minutes: int = 5
 

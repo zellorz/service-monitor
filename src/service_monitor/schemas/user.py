@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field
+
+from service_monitor.demo import is_demo_user
 
 
 class UserCreate(BaseModel):
@@ -17,6 +19,11 @@ class UserRead(BaseModel):
     email: EmailStr
     role: str
     created_at: datetime
+
+    @computed_field
+    @property
+    def is_demo(self) -> bool:
+        return is_demo_user(self)
 
 
 class Token(BaseModel):

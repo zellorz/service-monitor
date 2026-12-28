@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from service_monitor.api.deps import CurrentUser, DbSession
+from service_monitor.api.deps import CurrentUser, DbSession, WritableUser
 from service_monitor.core.config import settings
 from service_monitor.models import Check, Role, Service, User
 from service_monitor.monitoring.checker import run_check
@@ -75,7 +75,7 @@ def list_services(db: DbSession, user: CurrentUser) -> list[ServiceWithStatus]:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_service(payload: ServiceCreate, db: DbSession, user: CurrentUser) -> ServiceWithStatus:
+def create_service(payload: ServiceCreate, db: DbSession, user: WritableUser) -> ServiceWithStatus:
     if user.role != Role.ADMIN:
         owned = db.scalar(
             select(func.count()).select_from(Service).where(Service.owner_id == user.id)
@@ -104,7 +104,7 @@ def get_service(service_id: int, db: DbSession, user: CurrentUser) -> ServiceRea
 
 @router.patch("/{service_id}")
 def update_service(
-    service_id: int, payload: ServiceUpdate, db: DbSession, user: CurrentUser
+    service_id: int, payload: ServiceUpdate, db: DbSession, user: WritableUser
 ) -> ServiceWithStatus:
     service = get_service_or_404(db, service_id, user)
     check_user_interval(payload.interval_minutes, user)
@@ -124,14 +124,14 @@ def update_service(
 
 
 @router.delete("/{service_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_service(service_id: int, db: DbSession, user: CurrentUser) -> None:
+def delete_service(service_id: int, db: DbSession, user: WritableUser) -> None:
     service = get_service_or_404(db, service_id, user)
     db.delete(service)
     db.commit()
 
 
 @router.post("/{service_id}/check", status_code=status.HTTP_201_CREATED)
-def check_service_now(service_id: int, db: DbSession, user: CurrentUser) -> CheckRead:
+def check_service_now(service_id: int, db: DbSession, user: WritableUser) -> CheckRead:
     """Run an immediate check for a service."""
     service = get_service_or_404(db, service_id, user)
     return run_check(db, service)
