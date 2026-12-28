@@ -28,13 +28,17 @@ def run_check(db: Session, service: Service) -> Check:
     )
     start = time.perf_counter()
     try:
-        response = httpx.get(service.url, timeout=TIMEOUT_SECONDS, follow_redirects=True)
-        check = Check(
-            service_id=service.id,
-            is_up=is_up_status(response.status_code),  # see is_up_status for what counts as up
-            status_code=response.status_code,
-            response_time_ms=int((time.perf_counter() - start) * 1000),
-        )
+        # Stream the response: we read the status code and never download the body,
+        # so a link to a huge file can't eat the server's memory or bandwidth
+        with httpx.stream(
+            "GET", service.url, timeout=TIMEOUT_SECONDS, follow_redirects=True
+        ) as response:
+            check = Check(
+                service_id=service.id,
+                is_up=is_up_status(response.status_code),  # see is_up_status for what counts as up
+                status_code=response.status_code,
+                response_time_ms=int((time.perf_counter() - start) * 1000),
+            )
     except httpx.HTTPError as exc:  # no response: DNS, timeout, connection refused...
         check = Check(
             service_id=service.id,
