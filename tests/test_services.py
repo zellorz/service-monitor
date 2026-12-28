@@ -73,3 +73,21 @@ def test_new_service_comes_with_its_first_check(admin_client):
 
     assert response.status_code == 201
     assert response.json()["last_check"]["is_up"] is True
+
+
+def test_changing_url_runs_a_new_check(admin_client):
+    service_id = admin_client.post("/services", json={"url": "https://example.com"}).json()["id"]
+
+    admin_client.patch(f"/services/{service_id}", json={"url": "https://example.org"})
+
+    checks = admin_client.get(f"/services/{service_id}/checks").json()
+    assert len(checks) == 2  # one on creation, one after the URL change
+
+
+def test_renaming_does_not_run_a_new_check(admin_client):
+    service_id = admin_client.post("/services", json={"url": "https://example.com"}).json()["id"]
+
+    admin_client.patch(f"/services/{service_id}", json={"name": "Renamed"})
+
+    checks = admin_client.get(f"/services/{service_id}/checks").json()
+    assert len(checks) == 1  # only the one on creation

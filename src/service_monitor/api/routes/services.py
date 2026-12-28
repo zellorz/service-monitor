@@ -50,8 +50,11 @@ def check_user_interval(interval_minutes: int | None, user: User) -> None:
         )
 
 
-def run_first_check(db: Session, service: Service) -> Check:
-    """Check a new service right away. A separate name so tests can replace it."""
+def run_immediate_check(db: Session, service: Service) -> Check:
+    """Check a service right away (on creation or when its URL changes).
+
+    A separate name so tests can replace it.
+    """
     return run_check(db, service)
 
 
@@ -88,7 +91,7 @@ def create_service(payload: ServiceCreate, db: DbSession, user: CurrentUser) -> 
     db.commit()  # write to Postgres
     db.refresh(service)  # reload id and created_at
     # First check right away, so the user sees the status without waiting for the scheduler
-    check = run_first_check(db, service)
+    check = run_immediate_check(db, service)
     item = ServiceWithStatus.model_validate(service)
     item.last_check = CheckRead.model_validate(check)
     return item
@@ -102,15 +105,22 @@ def get_service(service_id: int, db: DbSession, user: CurrentUser) -> ServiceRea
 @router.patch("/{service_id}")
 def update_service(
     service_id: int, payload: ServiceUpdate, db: DbSession, user: CurrentUser
-) -> ServiceRead:
+) -> ServiceWithStatus:
     service = get_service_or_404(db, service_id, user)
     check_user_interval(payload.interval_minutes, user)
     changes = payload.model_dump(mode="json", exclude_unset=True)  # only fields sent by the client
+    url_changed = "url" in changes and changes["url"] != service.url
     for field, value in changes.items():
         setattr(service, field, value)
     db.commit()
     db.refresh(service)
-    return service
+    if url_changed:
+        # The last status belonged to the old address: check the new one right away
+        run_immediate_check(db, service)
+    item = ServiceWithStatus.model_validate(service)
+    last_check = get_last_check(db, service.id)
+    item.last_check = CheckRead.model_validate(last_check) if last_check else None
+    return item
 
 
 @router.delete("/{service_id}", status_code=status.HTTP_204_NO_CONTENT)

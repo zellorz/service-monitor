@@ -132,7 +132,7 @@ export async function updateService(
   token: string,
   id: number,
   data: ServiceInput,
-): Promise<Omit<Service, 'last_check'>> {
+): Promise<Service> {
   const response = await fetch(`/api/services/${id}`, {
     method: 'PATCH',
     headers: {

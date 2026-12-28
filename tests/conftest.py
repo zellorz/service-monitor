@@ -101,4 +101,4 @@ def fake_first_check(monkeypatch):
         db.refresh(check)
         return check
 
-    monkeypatch.setattr(services, "run_first_check", fake)
+    monkeypatch.setattr(services, "run_immediate_check", fake)
