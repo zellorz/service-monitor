@@ -17,9 +17,10 @@ function displayUrl(url: string): string {
 type Props = {
   token: string
   isAdmin: boolean
+  readOnly: boolean
 }
 
-export default function ServiceList({ token, isAdmin }: Props) {
+export default function ServiceList({ token, isAdmin, readOnly }: Props) {
   const [services, setServices] = useState<Service[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
@@ -70,7 +71,7 @@ export default function ServiceList({ token, isAdmin }: Props) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">{isAdmin ? 'All sites' : 'Your sites'}</h2>
-        {!adding && services.length > 0 && (
+          {!readOnly && !adding && services.length > 0 && (
           <Button onClick={() => setAdding(true)}>+ Add site</Button>
         )}
       </div>
@@ -91,12 +92,13 @@ export default function ServiceList({ token, isAdmin }: Props) {
             Add a website and we'll start checking it within a minute. Open its history to see
             response times and any downtime.
           </p>
-          <div className="mt-4">
-            <Button onClick={() => setAdding(true)}>Add your first site</Button>
-          </div>
+          {!readOnly && (
+            <div className="mt-4">
+              <Button onClick={() => setAdding(true)}>Add your first site</Button>
+            </div>
+          )}
         </Card>
       )}
-
       {services.length > 0 && (
         <ul className="grid gap-4 sm:grid-cols-2">
           {services.map((service) => (
@@ -149,14 +151,17 @@ export default function ServiceList({ token, isAdmin }: Props) {
                     >
                       {openId === service.id ? 'Hide history' : 'History'}
                     </Button>
-                    <Button variant="secondary" onClick={() => setEditingId(service.id)}>
-                      Edit
-                    </Button>
-                    <Button variant="danger" onClick={() => void handleDelete(service)}>
-                      Delete
-                    </Button>
-                  </div>
-                  {openId === service.id && (
+                    {!readOnly && (
+                      <>
+                        <Button variant="secondary" onClick={() => setEditingId(service.id)}>
+                          Edit
+                        </Button>
+                        <Button variant="danger" onClick={() => void handleDelete(service)}>
+                          Delete
+                        </Button>
+                      </>
+                    )}
+                  </div>                  {openId === service.id && (
                     <ServiceHistory token={token} serviceId={service.id} />
                   )}
                 </Card>

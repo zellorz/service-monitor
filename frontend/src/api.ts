@@ -3,6 +3,7 @@ export type User = {
   email: string
   role: 'user' | 'admin'
   created_at: string
+  is_demo: boolean
 }
 
 export type AdminUserRow = User & {
@@ -43,6 +44,15 @@ export async function login(email: string, password: string): Promise<string> {
   })
   if (!response.ok) {
     throw new Error('Incorrect email or password')
+  }
+  const data: { access_token: string } = await response.json()
+  return data.access_token
+}
+
+export async function demoLogin(): Promise<string> {
+  const response = await fetch('/api/auth/demo', { method: 'POST' })
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, 'The demo is not available right now'))
   }
   const data: { access_token: string } = await response.json()
   return data.access_token

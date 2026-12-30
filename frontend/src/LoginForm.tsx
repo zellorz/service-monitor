@@ -3,6 +3,7 @@ import { login, register } from './api'
 
 type Props = {
   onLogin: (token: string) => void
+  initialMode?: Mode
 }
 
 type Mode = 'login' | 'register'
@@ -26,8 +27,8 @@ const TABS: { mode: Mode; label: string }[] = [
   { mode: 'register', label: 'Register' },
 ]
 
-export default function LoginForm({ onLogin }: Props) {
-  const [mode, setMode] = useState<Mode>('login')
+export default function LoginForm({ onLogin, initialMode = 'login' }: Props) {
+  const [mode, setMode] = useState<Mode>(initialMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
